@@ -55,9 +55,12 @@ WEIGHTS = (1, 2, 4)
 
 
 def phase_features(lift_list, n_tok: int, events=EVENTS, step: float = 0.25, width: float = WIDTH,
-                   boxes: bool = True) -> np.ndarray:
-    """(n_tok, n_features) event-locked bumps (lags -2 .. +3 s every `step`) and, optionally, phase boxcars."""
-    t = np.arange(n_tok) / FS_TOK
+                   boxes: bool = True, fs_tok: float = FS_TOK) -> np.ndarray:
+    """(n_tok, n_features) event-locked bumps (lags -2 .. +3 s every `step`) and, optionally, phase boxcars.
+
+    Event values are 500 Hz sample indices; the rows are tokens at fs_tok (default the 50 Hz of v2)."""
+    t = np.arange(n_tok) / fs_tok
+    q = FS_IN / fs_tok                                             # 500 Hz samples per token
     lags = np.arange(-2.0, 3.0 + 1e-9, step)
     cols = []
     for ev in events:
@@ -74,7 +77,7 @@ def phase_features(lift_list, n_tok: int, events=EVENTS, step: float = 0.25, wid
     for j, (_, a, b) in enumerate(BOXES):
         for lift in lift_list:
             if lift.get(a) is not None and lift.get(b) is not None:
-                box[int(lift[a] // Q):int(lift[b] // Q), j] = 1.0
+                box[int(lift[a] // q):int(lift[b] // q), j] = 1.0
     cols.append(box)
     return np.concatenate(cols, axis=1)
 
