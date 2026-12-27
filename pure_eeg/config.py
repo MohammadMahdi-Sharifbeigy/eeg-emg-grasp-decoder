@@ -28,6 +28,8 @@ CONFIG_A["outputs"] = {"checkpoint_dir": "outputs/checkpoints_pure_eeg/A", "resu
 
 # seed -> participants. Seeds 1 and 2 only for the lowest, median and highest offline EEG-only r: P9, P6, P2.
 SEED_PLAN = {0: list(range(1, 13)), 1: [2, 6, 9], 2: [2, 6, 9]}
+# The paper stage (pure_eeg.paper): all three seeds for every participant, in the same checkpoint folders.
+PAPER_SEED_PLAN = {seed: list(range(1, 13)) for seed in (0, 1, 2)}
 
 
 def strict_run_dir(seed: int, p: int, root=CONFIG_PURE["outputs"]["checkpoint_dir"]) -> Path:

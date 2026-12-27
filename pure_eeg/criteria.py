@@ -4,8 +4,8 @@ The gradient-weighted rollout decides; plain rollout is never read here. The cri
 mean of its five per-muscle electrode maps (grad_elec), scaled to sum 1 so every participant counts the same in a
 group mean. The map of a participant that enters the group map:
   g0         the mean over seeds 0, 1, 2 (seeds averaged first; G0 is exploratory and never decides)
-  g1_strict  seed 0 only (spec 5.2b: every participant counts once with the same training)
-Seed checks (C2 seed part, C5) use the participants with three seeds: all 12 in g0, P2, P6, P9 in g1_strict.
+  g1_strict  seed 0 only (spec 5.2b: every participant counts once with the same training); the same in paper
+Seed checks (C2 seed part, C5) use the participants with three seeds: all 12 in g0 and paper, P2, P6, P9 in g1_strict.
 
   C1 faithful         top 5% deletion changes E more than the mean of 10 random deletions, in at least 10 of 12
   C2 reproducible     split-half reliability of the group map >= 0.6 (500 draws of two groups of 6, Spearman-Brown),
@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import rankdata
 
-from .config import CONFIG_PURE, SEED_PLAN
+from .config import CONFIG_PURE, PAPER_SEED_PLAN, SEED_PLAN
 from .maps import STAGE_DIRS, load_maps, maps_path
 
 SUBJECTS = tuple(range(1, 13))
@@ -178,7 +178,9 @@ def c5_muscle_specific(per_muscle: dict[int, list[np.ndarray]]) -> dict:
 def stage_seeds(stage: str) -> dict:
     """seed -> participants whose lift-off maps a stage reads."""
     from .run import G0_SEEDS
-    return {s: list(SUBJECTS) for s in G0_SEEDS} if stage == "g0" else {s: list(ps) for s, ps in SEED_PLAN.items()}
+    if stage == "g0":
+        return {s: list(SUBJECTS) for s in G0_SEEDS}
+    return {s: list(ps) for s, ps in (PAPER_SEED_PLAN if stage == "paper" else SEED_PLAN).items()}
 
 
 def _shares(m: dict) -> np.ndarray:

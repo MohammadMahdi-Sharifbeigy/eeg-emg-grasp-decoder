@@ -99,12 +99,14 @@ class PureContext(Context):
     the tokens of every participant are cached in results/data/cache/ (v3's data loading, rebuilt when stale)."""
 
     def __init__(self, participants="all", dry_run=False, device=None, root=".", log=print, rebuild_data=False,
-                 allow_missing=False, ignore_gate=False):
+                 allow_missing=False, ignore_gate=False, gap_s=0.0):
         super().__init__(participants=participants, dry_run=dry_run, device=device, root=root, log=log,
                          rebuild_data=rebuild_data)
+        self.gap_s = float(gap_s)               # guard gap (s) around held-out parts in training: protocols A and B only
         self.allow_missing = allow_missing        # strict_eval over a subset of the seed plan (missing runs listed)
         self.ignore_gate = ignore_gate            # run the A steps after a_mlr although the gate did not pass
         self.cfg = copy.deepcopy(CONFIG_PURE)
+        self.seed_plan = SEED_PLAN                # seed -> participants of the whole-series runs
         self.seeds, self.guided_scales = sorted(SEED_PLAN), []
         self.results = self.root / self.cfg["outputs"]["results_dir"]
         self.checkpoints = self.root / self.cfg["outputs"]["checkpoint_dir"]
@@ -132,7 +134,7 @@ def _header(ctx: PureContext, name: str, would=()) -> bool:
 
 def strict_runs(ctx: PureContext) -> list:
     """(seed, participant) of every strict run of the seed plan among the context's participants."""
-    return [(seed, p) for seed, ps in sorted(SEED_PLAN.items()) for p in ps if p in ctx.participants]
+    return [(seed, p) for seed, ps in sorted(ctx.seed_plan.items()) for p in ps if p in ctx.participants]
 
 
 def _finished(folder) -> bool:
@@ -165,7 +167,7 @@ def step_setup(ctx: PureContext) -> dict:
         return {}
     loss, g = ctx.cfg["loss"], ctx.cfg["guide"]
     ctx.log(f"    participants {ctx.participants}, strict runs {len(strict_runs(ctx))} "
-            f"(seed plan {SEED_PLAN}), results {ctx.results}, checkpoints {ctx.checkpoints}")
+            f"(seed plan {ctx.seed_plan}), results {ctx.results}, checkpoints {ctx.checkpoints}")
     ctx.log(f"    loss weights main {loss['w_main']}, ccc {loss['w_ccc']}, diff {loss['w_diff']}, per-hold {loss['w_lift']}; "
             f"guide scale {g['scale']}, schedule {g['schedule']!r}, no teacher")
     return {}
@@ -472,9 +474,10 @@ def step_b_timing(ctx: PureContext) -> dict:
 
 # ---- protocol B: the pure model under their protocol (spec 5.3) ---------------------------------------------------
 
-def b_token_dicts(data: dict, repeat: int) -> dict:
+def b_token_dicts(data: dict, repeat: int, gap_s: float = 0.0) -> dict:
     """Token dicts of one repeat of protocol B (data: features.protocol_data). `train`: one per training segment (the
-    38 training parts, cut at series bounds, no gap); `val`, `test`: the validation and the test part. Each holds our
+    38 training parts, cut at series bounds; gap_s > 0 also drops the training tokens within gap_s seconds of the test and
+    validation parts, the guard-gap check of the decoder); `val`, `test`: the validation and the test part. Each holds our
     EEG band power and their envelope only: no kinematic keys, and hold_id all zero (no holds: the per-hold term has
     weight 0). n_samples is the number of 10 Hz tokens (nothing is upsampled under this protocol)."""
     from .protocol import pick_parts, train_segments
@@ -486,7 +489,7 @@ def b_token_dicts(data: dict, repeat: int) -> dict:
         return {"eeg": np.asarray(data["eeg"][a:b], dtype=np.float32), "emg": np.asarray(data["emg"][a:b], dtype=np.float32),
                 "hold_id": np.zeros(b - a, dtype=np.int64), "n_samples": int(b - a)}
 
-    segments = train_segments(starts, n, data["series_bounds"], test, val)
+    segments = train_segments(starts, n, data["series_bounds"], test, val, gap_tokens=int(round(gap_s * 10)))
     return {"train": [tok(a, b) for a, b in segments], "val": tok(starts[val], ends[val]),
             "test": tok(starts[test], ends[test])}
 
@@ -511,10 +514,10 @@ def b_windows(tokens: list, norm: dict, cfg: dict, train: bool, seed: int = 0):
                         clip=cfg["eeg"]["clip"])
 
 
-def b_run_data(data: dict, repeat: int) -> dict:
+def b_run_data(data: dict, repeat: int, gap_s: float = 0.0) -> dict:
     """Tokens, normalisation and muscle prior (co-activation of the training EMG) of one repeat."""
     from main.preprocessing_emg_kin import compute_muscle_edge_prior
-    tok = b_token_dicts(data, repeat)
+    tok = b_token_dicts(data, repeat, gap_s)
     return {"tokens": tok, "norm": b_norm(tok["train"]),
             "muscle_prior": compute_muscle_edge_prior([t["emg"] for t in tok["train"]])}
 
@@ -653,7 +656,8 @@ def _require_gate(ctx: PureContext, step: str) -> bool:
 
 def _protocol(ctx: PureContext, source: str) -> tuple:
     """Config and checkpoint root of protocol B or A."""
-    return {"B": (ctx.cfg_b, ctx.checkpoints_b), "A": (ctx.cfg_a, ctx.checkpoints_a)}[source]
+    cfg, root = {"B": (ctx.cfg_b, ctx.checkpoints_b), "A": (ctx.cfg_a, ctx.checkpoints_a)}[source]
+    return cfg, (root / f"gap{ctx.gap_s:g}s" if ctx.gap_s else root)
 
 
 def b_runs(ctx: PureContext, source: str = "B") -> list:
@@ -691,7 +695,7 @@ def _train_protocol(ctx: PureContext, source: str) -> dict:
     for p, group in itertools.groupby(todo, key=lambda r: r[1]):
         data = F.protocol_data(p, source, results=ctx.results)
         for repeat, _, folder in group:
-            cfg, d = _b_cfg(ctx, repeat, source), b_run_data(F.repeat_view(data, repeat), repeat)
+            cfg, d = _b_cfg(ctx, repeat, source), b_run_data(F.repeat_view(data, repeat), repeat, ctx.gap_s)
             train_ds = b_windows(d["tokens"]["train"], d["norm"], cfg, train=True, seed=repeat)
             val_ds = b_windows([d["tokens"]["val"]], d["norm"], cfg, train=False)
             if len(val_ds) == 0:
@@ -712,7 +716,7 @@ def step_train_b(ctx: PureContext) -> dict:
 def _eval_protocol(ctx: PureContext, source: str) -> dict:
     """CC, R2 and nRMSE of every finished run of protocol B or A on its test part -> protocol_{source}/model.csv, and
     summary.csv next to their Table 2 (timing rows from timing.csv; under A also the mLR rows from mlr.csv)."""
-    folder = ctx.folder(f"protocol_{source}")
+    folder = ctx.folder(f"protocol_{source}" + (f"_gap{ctx.gap_s:g}s" if ctx.gap_s else ""))
     if not _header(ctx, f"{source.lower()}_eval", [f"write {folder / 'model.csv'}", f"write {folder / 'summary.csv'}"]):
         return {}
     if source == "A":
@@ -737,7 +741,7 @@ def _eval_protocol(ctx: PureContext, source: str) -> dict:
     for p, group in itertools.groupby(done, key=lambda r: r[1]):
         data = F.protocol_data(p, source, results=ctx.results)
         for repeat, _, ck in group:
-            cfg, d = _b_cfg(ctx, repeat, source), b_run_data(F.repeat_view(data, repeat), repeat)
+            cfg, d = _b_cfg(ctx, repeat, source), b_run_data(F.repeat_view(data, repeat), repeat, ctx.gap_s)
             model = build_student(cfg, d["muscle_prior"]).to(ctx.device)
             _load_checkpoint(model, ck, ctx.device)              # its stored config must be kinematics-free
             test = d["tokens"]["test"]
@@ -882,6 +886,11 @@ def main(argv=None) -> dict:
     ap.add_argument("--rebuild-data", action="store_true",
                     help="rebuild the data caches (protocol_B/cache, protocol_A/cache and the strict token cache) "
                          "even when they exist")
+    ap.add_argument("--gap-s", type=float, default=0.0,
+                    help="train_b, train_a, b_eval, a_eval: drop the training tokens within this many seconds of the test "
+                         "and validation parts (checkpoints in <protocol>/gap<N>s/, results in protocol_<X>_gap<N>s/)")
+    ap.add_argument("--repeats", default="all", help="train_b, train_a, b_eval, a_eval: repeats to run, e.g. 0 or 0,1 "
+                                                     "(default: all five)")
     ap.add_argument("--device", choices=["cpu", "cuda"], default=None, help="default: cuda when available, else cpu")
     a = ap.parse_args(argv)
     device = None
@@ -889,7 +898,9 @@ def main(argv=None) -> dict:
         import torch
         device = torch.device(a.device)
     ctx = PureContext(participants=a.participants, dry_run=a.dry_run, allow_missing=a.allow_missing,
-                      ignore_gate=a.ignore_gate, device=device, rebuild_data=a.rebuild_data)
+                      ignore_gate=a.ignore_gate, device=device, rebuild_data=a.rebuild_data, gap_s=a.gap_s)
+    if a.repeats != "all":
+        ctx.repeats = [int(r) for r in a.repeats.split(",")]
     return run_steps(ctx, "all" if a.step == "all" else a.step.split(","))
 
 

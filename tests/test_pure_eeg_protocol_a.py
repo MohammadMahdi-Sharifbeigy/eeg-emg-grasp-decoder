@@ -344,7 +344,7 @@ def test_train_a_uses_config_a_and_each_repeats_features(tmp_path, monkeypatch):
     run_data = R.b_run_data
     monkeypatch.setattr(v3.train, "fit_guided", fake_fit)
     monkeypatch.setattr(F, "protocol_data", lambda p, source, results=None, rebuild=False: data)
-    monkeypatch.setattr(R, "b_run_data", lambda d, r: seen.append((r, d["eeg"])) or run_data(d, r))
+    monkeypatch.setattr(R, "b_run_data", lambda d, r, gap_s=0.0: seen.append((r, d["eeg"])) or run_data(d, r, gap_s))
     ctx = _ctx(tmp_path)
     _write_mlr(ctx, 0.55)                                                  # gate passed
     assert R.step_train_a(ctx) == {"trained": 4, "skipped": 0}

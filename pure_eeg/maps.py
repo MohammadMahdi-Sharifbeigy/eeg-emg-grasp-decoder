@@ -26,7 +26,7 @@ from .adapter import InterpAdapter
 
 EVENTS = ("lift_off", "first_touch")                     # lift-off is primary, first touch secondary
 METHODS = ("rollout", "grad")
-STAGE_DIRS = {"g0": "g0_first_look", "g1_strict": "g1_strict"}
+STAGE_DIRS = {"g0": "g0_first_look", "g1_strict": "g1_strict", "paper": "paper"}
 
 
 def maps_path(results, stage: str, seed: int, p: int, event: str) -> Path:

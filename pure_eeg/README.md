@@ -197,3 +197,15 @@ choice, not an oversight, and must be reported with the results.
 - C1's random deletion is the mean of 10 draws per fraction. Each participant's criterion map is scaled to sum 1
   before any group mean. G0 averages its three seeds per participant; G1's group maps use seed 0 only. Sign-flip tests
   are two-sided and a pass also needs the mean above 0. Only lift-off decides; first touch is reported.
+
+## The paper stage (main model, from 2026-12-25)
+
+`main_eeg_decoder.ipynb` (generator: `tools/build_eeg_decoder_notebook.py`, steps: `pure_eeg/paper.py`) runs everything
+paper 1 needs on our EEG features and our whole-series split: three seeds for all 12 participants, accuracy, onset and
+offset (`pure_eeg/edges.py`), maps, criteria C1 to C5, removed bands and regions (`pure_eeg/occlusion.py`), and the
+comparison with Amiri and Shalchyan from our split. Results: `pure_eeg/results/paper/`. Checkpoints: the same
+`outputs/checkpoints_pure_eeg/strict/` folders, so the 18 earlier runs are reused. The stages above stay as they were.
+
+    env/Scripts/python.exe -m pure_eeg.paper --step train
+    env/Scripts/python.exe -m pure_eeg.paper --step accuracy,onset_offset,maps,criteria,occlusion,amiri,summary
+    env/Scripts/python.exe -m pure_eeg.paper --step electrodes        # each electrode removed alone, for Figure 6a

@@ -1,0 +1,3 @@
+key,value,sd,muscles,participants,split,page,wording,source
+cc.cnnlstm.all,0.58,0.18,all five,all 12,theirs,13,"average CC across all muscles and participants",Amiri and Shalchyan 2025 (accepted manuscript)
+cc.cnnlstm.subset,0.76,0.10,two (not named),five (not named),theirs,3 (abstract),"two muscles in five participants",Amiri and Shalchyan 2025 (accepted manuscript)

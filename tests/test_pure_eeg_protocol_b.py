@@ -11,7 +11,7 @@ import pure_eeg.features as F
 import v3.train
 from pure_eeg.config import CONFIG_B, CONFIG_PURE, b_run_dir
 from pure_eeg.protocol import FS_PROTOCOL, MUSCLES, cut_parts, pick_parts, their_metrics, train_segments
-from pure_eeg.run import (PureContext, b_norm, b_positive, b_predict, b_summary, b_token_dicts, b_windows,
+from pure_eeg.run import (PureContext, b_norm, b_runs, b_positive, b_predict, b_summary, b_token_dicts, b_windows,
                           step_b_eval, step_train_b)
 from v2.config import CONFIG_V2
 from v2.data import from_model_domain
@@ -275,3 +275,26 @@ def test_our_bandpower_names_a_series_in_no_split(monkeypatch):
     monkeypatch.setattr(F, "stratified_split", lambda p, d: {"train": [1, 2], "val": [3], "test": [4]})
     with pytest.raises(ValueError, match=r"P1 series 9"):
         F.our_bandpower_10hz(1, 9)
+
+
+def test_gap_drops_training_tokens_near_held_out_parts():
+    """gap_s > 0: no training token within gap_s seconds (10 tokens per second) of the test or validation part."""
+    data = _data()
+    starts, n = data["part_starts"], len(data["emg"])
+    ends = np.r_[starts[1:], n]
+    test, val = pick_parts(len(starts), 0)
+    plain, gapped = b_token_dicts(data, 0), b_token_dicts(data, 0, gap_s=5.0)
+    assert sum(d["n_samples"] for d in gapped["train"]) < sum(d["n_samples"] for d in plain["train"])
+    # the held-out parts themselves are unchanged
+    np.testing.assert_array_equal(gapped["test"]["eeg"], plain["test"]["eeg"])
+    segs = train_segments(starts, n, data["series_bounds"], test, val, gap_tokens=50)
+    for a, b in segs:
+        for k in (test, val):
+            assert b <= starts[k] - 50 or a >= ends[k] + 50          # no overlap with the held-out part plus 5 s
+    assert len(gapped["train"]) == len(segs)
+
+
+def test_gap_changes_checkpoint_folder_and_result_folder(tmp_path):
+    ctx = PureContext(participants=[1], root=str(tmp_path), gap_s=5.0)
+    assert b_runs(ctx, "B")[0][2] == ctx.checkpoints_b / "gap5s" / "r0" / "P1"
+    assert b_runs(PureContext(participants=[1], root=str(tmp_path)), "B")[0][2] == ctx.checkpoints_b / "r0" / "P1"
