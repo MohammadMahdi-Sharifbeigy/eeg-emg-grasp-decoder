@@ -1,6 +1,6 @@
 # Pure EEG analysis: how to run it, what it writes, and how it departs from the protocol it copies
 
-This folder holds the pure EEG analysis of the spec `docs/superpowers/specs/2026-11-25-pure-eeg-analysis-design.md`:
+This folder holds the EEG-only decoder and its analyses:
 
 1. **Interpretability.** Does a pure EEG model (the EEG-only transformer and graph attention network, with no
    kinematic data anywhere) have attention maps that pass criteria C1 to C5, fixed before any result (spec 5.2)?
@@ -20,7 +20,7 @@ step; rebuild it with `env/Scripts/python.exe tools/build_pure_eeg_notebook.py`)
 
 | order | step | what | trains |
 |---|---|---|---|
-| 1 | `g0_maps`, `g0_criteria` | G0: maps and criteria of the existing EEG-only checkpoints (exploratory) | no |
+| 1 | `g0_maps`, `g0_criteria` | G0: exploratory maps of an earlier model; its checkpoints are not part of this repository | no |
 | 2 | `train_strict` | G1: the pure model under the strict protocol, 18 runs | yes |
 | 3 | `strict_eval`, `strict_maps`, `strict_criteria` | G1: accuracy, nulls, phase-matched swap, maps, criteria | no |
 | 4 | `b_data`, `b_timing` | protocol B: data, and the timing-only ridge (ridge fits only) | no |
@@ -147,7 +147,7 @@ choice, not an oversight, and must be reported with the results.
   from theirs near Nyquist.
 - **Guard gap (timing ridge only).** The pure model and the main timing-ridge rows follow their split exactly, with no
   gap. The timing ridge is also run with a 5 s guard gap (training samples within 5 s of the test and validation parts
-  dropped), to measure how much boundary leakage inflates scores under their protocol.
+  dropped), to see how much the score depends on the samples next to those parts.
 - **Filter leakage near held-out parts.** The zero-phase filters run over whole series, so training rows within a few
   seconds of a held-out part carry some of that part's EEG (also through the smoothing of B's band power).
 - **mLR training parts.** Their mLR here is fitted on the 38 training parts; their section 2.6 trains on every part but
