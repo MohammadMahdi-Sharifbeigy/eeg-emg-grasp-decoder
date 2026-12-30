@@ -29,7 +29,6 @@ step; rebuild it with `env/Scripts/python.exe tools/build_pure_eeg_notebook.py`)
 | 7 | `a_data`, `a_mlr`, `a_timing`, `train_a`, `a_eval`, `a_strict_linear` | protocol A, only if B is positive | `train_a` |
 
 ```
-env/Scripts/python.exe -m pure_eeg.run --step g0_maps,g0_criteria
 env/Scripts/python.exe -m pure_eeg.run --step train_strict --participants all
 env/Scripts/python.exe -m pure_eeg.run --step strict_eval,strict_maps,strict_criteria
 env/Scripts/python.exe -m pure_eeg.run --step b_data,b_timing
@@ -45,6 +44,7 @@ env/Scripts/python.exe -m pure_eeg.run --step a_eval,a_strict_linear
 Options:
 - `--dry-run` prints what each step would do and where it would write, and runs nothing.
 - `--step all` runs `setup` to `b_eval` (it includes `train_strict` and `train_b`); protocol A runs only when named.
+  It also includes the G0 steps, which stop without the earlier model's checkpoints: name the steps instead.
 - `--participants 1-4` or `1,3,5` selects participants. The criteria steps always read all 12 participants' maps.
 - `--allow-missing` lets `strict_eval`, `b_eval` and `a_eval` evaluate the finished runs when planned runs are missing
   (they are listed; `strict_eval` writes `missing_runs.csv`). Without it these steps refuse.
