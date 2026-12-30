@@ -9,7 +9,7 @@
 local({ options(figures_from = getwd()); at <- c(unlist(lapply(sys.frames(), function(f) f$ofile)), sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)), "."); for (d in normalizePath(at, "/", FALSE)) while (dirname(d) != d) { if (file.exists(file.path(d, "paper/eeg_decoder/figures/style.R"))) { setwd(d); break }; d <- dirname(d) } })      # go to the project folder, wherever R was started; back again at the end
 lost <- Filter(function(p) !requireNamespace(p, quietly = TRUE), c("ggplot2", "dplyr", "tidyr", "patchwork", "mgcv")); if (length(lost)) stop("missing R packages. Run this once in R, then try again:\n  install.packages(c(", paste0('"', lost, '"', collapse = ", "), "))", call. = FALSE)
 main <- c("fig2_prediction", "fig3_onset_offset", "fig4_attention", "fig5_layers", "fig6_what_it_needs", "fig7_comparison")
-supplement <- c("figS1_accuracy_runs", "figS2_maps_participants", "figS3_maps_seeds", "figS4_layers_participants", "figS5_layers_seeds", "figS6_timing_runs", "figS7_examples", "figS8_plain_attention", "figS9_heights", "figS10_fillings")
+supplement <- c("figS1_accuracy_runs", "figS2_maps_participants", "figS3_maps_seeds", "figS4_layers_participants", "figS5_layers_seeds", "figS6_timing_runs", "figS7_examples", "figS8_plain_attention", "figS9_heights", "figS10_fillings", "figS11_retrained")
 all_seeds <- c("fig1_workflow", main, supplement); one_seed <- c(main, "figS4_layers_participants")
 jobs <- Map(function(name, view) list(name = name, view = view), c(all_seeds, one_seed), rep(c("all seeds", "seed 0"), c(length(all_seeds), length(one_seed))))
 cl <- parallel::makeCluster(4); invisible(parallel::clusterCall(cl, setwd, getwd()))

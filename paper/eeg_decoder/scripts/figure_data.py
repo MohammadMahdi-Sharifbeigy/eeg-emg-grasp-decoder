@@ -26,6 +26,7 @@ from scipy.optimize import linprog
 from scipy.stats import rankdata
 
 from pure_eeg import edges as E
+from pure_eeg.retrain import losses
 from pure_eeg.criteria import ARTIFACT, SENSORIMOTOR
 from pure_eeg.maps import load_maps
 
@@ -183,6 +184,21 @@ def final_tables() -> dict:
     return {k: pd.read_csv(PAPER / f"{k}.csv") for k in ("accuracy", "timing", "edge_lifts", "edges", "activity", "amiri")}
 
 
+def whole_lift(measure: str) -> pd.DataFrame:
+    """LED timing that covers the whole lift (scripts/led_full_lift.py); a reference, so it has no seeds."""
+    d = pd.read_csv(HERE / "checks" / "led_full_lift.csv")
+    return per_participant(d[(d.source == "LED time, whole lift") & (d.measure == measure)], [], "value").assign(source="cue timing, whole lift")
+
+
+def comparison(amiri: pd.DataFrame) -> pd.DataFrame:
+    """Figure 7. Held-out series: the decoder, their linear model fitted by us, both LED references, all event times. Published
+    protocol: the decoder (five repeats, each with its own test part and training seed) and their Table 2."""
+    led = pd.read_csv(HERE / "checks" / "led_full_lift.csv").query("source == 'LED time, whole lift' and measure == 'cc'")
+    led = led.rename(columns={"value": "cc"}).assign(model="cue timing, whole lift")
+    theirs = pd.read_csv(RES / "protocol_A" / "model.csv").rename(columns={"repeat": "seed"}).assign(model="decoder, their split")
+    return pd.concat([amiri, led, theirs])[["subject", "seed", "muscle", "model", "cc"]]
+
+
 # ---- panels --------------------------------------------------------------------------------------------------------
 
 def keep(d: pd.DataFrame, seeds, key: str = "source") -> pd.DataFrame:
@@ -333,7 +349,7 @@ def prediction_panels(tab: dict, runs: Runs, example: tuple) -> dict:
     def refs(seeds):
         a = keep(acc, seeds)
         out = [per_participant(a, [], c).assign(source=n) for c, n in (("r_null", "shuffled EEG"), ("r_swap", "another trial's EEG"), ("r", DECODER))]
-        return pd.concat(out + [per_participant(tim[tim.source == n], [], "r").assign(source=n) for n in ("cue timing", "event timing")])
+        return pd.concat(out + [per_participant(tim[tim.source == n], [], "r").assign(source=n) for n in ("cue timing", "event timing")] + [whole_lift("r")])
 
     def by_muscle(seeds):
         a = keep(acc, seeds)
@@ -365,7 +381,7 @@ def timing_panels(tab: dict, runs: Runs) -> dict:
     runs_apart = pd.concat([mean(act[act.source == DECODER], "balanced_accuracy").assign(what="Active or at rest (balanced accuracy)"),
                             mean(ours[ours.edge == "onset"], "abs_error").assign(what="Onset error (s)"), mean(ours[ours.edge == "offset"], "abs_error").assign(what="Offset error (s)")])
     return {"f3_curves": curves, "f3_marks": marks,
-            "f3_activity": runs.per_view(lambda seeds: per_participant(keep(act, seeds), ["source"], "balanced_accuracy")),
+            "f3_activity": runs.per_view(lambda seeds: pd.concat([per_participant(keep(act, seeds), ["source"], "balanced_accuracy"), whole_lift("balanced_accuracy")])),
             "f3_error": runs.per_view(lambda seeds: per_participant(keep(ed[ed.source != NULL], seeds), ["edge", "source"], "abs_error")),
             "f3_offsets": runs.per_view(one_vote), "f3_r": runs.per_view(follow), "fs_timing": runs_apart}
 
@@ -437,7 +453,7 @@ def map_panels(runs: Runs) -> dict:
     alike[["shift", "chance"]] = [shifts.get(((r.s1, int(r.p1[1:])), (r.s2, int(r.p2[1:]))), (0, np.nan)) for r in alike.itertuples()]
     to_beta = pd.DataFrame([(f"P{p}", *v) for p, v in zip(PARTICIPANTS, found[len(pairs):])], columns=["subject", "shift", "chance"])     # mean map of the seeds
     for d in (alike, to_beta):                                      # 1: hot spots in the same place, 0: as far apart as turned maps, below 0: farther
-        d["score"] = 1 - d["shift"] / d.chance.mean()
+        d["score"] = (1 - d["shift"] / d.chance).fillna(1)          # each pair against its own turned maps; a map with itself: 1
     same = {s: np.mean([electrodes[s, p] for p in runs.full], axis=0) for s in SEEDS} if runs.full else {}                   # the same people in every seed
     seeds_group = pd.concat([pd.DataFrame({"name": names, "seed": s, "att": v}) for s, v in same.items()]) if same else pd.DataFrame(columns=["name", "seed", "att"])
     return {"f4_electrodes": runs.per_view(electrode_table), "f4_time": runs.per_view(time_table), "f4_graph": runs.per_view(graph_table),
@@ -542,7 +558,7 @@ def need_panels(runs: Runs) -> dict:
 
 
 def check_panels(runs: Runs) -> dict:
-    """Figures S8 to S10: the map without gradients and with shuffled weights, other heights, the second filling."""
+    """Figures S8 to S11: the map without gradients and with shuffled weights, other heights, the second filling, decoders trained without an input."""
     plain, shuffled = [], []
     for s, p in runs.runs:
         m = load_maps(map_file(s, p))
@@ -555,7 +571,8 @@ def check_panels(runs: Runs) -> dict:
     heights = pd.concat([long(active, "balanced_accuracy", "active"), *(long(edges[edges.edge == e], "abs_error", f"{e} error") for e in ("onset", "offset")), long(edges[edges.edge == "offset"], "r", "offset r")])
     lost = pd.concat([pd.read_csv(PAPER / "occlusion.csv"), pd.read_csv(PAPER / "occlusion_random_shuffled.csv").query("kind == 'random'")])
     lost = lost[lost.kind.isin(["region", "band", "random"])].groupby(["kind", "name", "fill", "subject", "seed"])["drop"].mean().groupby(["kind", "name", "fill", "subject"]).mean().rename("value").reset_index()
-    return {"fs_plain": plain.reset_index(), "fs_shuffled": pd.DataFrame(shuffled, columns=["subject", "seed", "method", "rho"]), "fs_heights": heights.dropna(), "fs_fill": lost}
+    return {"fs_plain": plain.reset_index(), "fs_shuffled": pd.DataFrame(shuffled, columns=["subject", "seed", "method", "rho"]), "fs_heights": heights.dropna(), "fs_fill": lost,
+            "fs_retrain": losses(pd.read_csv(PAPER / "retrain.csv"), pd.read_csv(PAPER / "occlusion.csv")).melt(["condition", "subject"], ["loss_not_retrained", "loss"], "kind")}
 
 
 def positions() -> pd.DataFrame:
@@ -568,7 +585,7 @@ def main() -> None:
     if complete and len(runs.runs) != 36:
         raise SystemExit(f"the summary says complete, but only {len(runs.runs)} runs have all their files")
     tab = final_tables() if complete else preview_tables(runs)
-    am, example = tab["amiri"], clearest_stretch(PERSON)
+    am, example = comparison(tab["amiri"]), clearest_stretch(PERSON)
     status = pd.DataFrame({"complete": [complete], "runs": [len(runs.runs)], "views": ["|".join(runs.views)], "participants_with_every_seed": [len(runs.full)]})
     panels = {"status": status, "electrodes": positions(), **prediction_panels(tab, runs, example), **example_panels(tab), **timing_panels(tab, runs), **map_panels(runs), **layer_panels(runs), **need_panels(runs), **check_panels(runs),
               "f7_models": runs.per_view(lambda seeds: per_participant(keep(am, seeds, "model"), ["model"], "cc")),

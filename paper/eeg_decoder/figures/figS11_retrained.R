@@ -1,0 +1,10 @@
+# Figure S11: the loss without an input, removed from the test data only and with a decoder trained without it.
+local({ options(figures_from = getwd()); at <- c(unlist(lapply(sys.frames(), function(f) f$ofile)), sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE)), "."); for (d in normalizePath(at, "/", FALSE)) while (dirname(d) != d) { if (file.exists(file.path(d, "paper/eeg_decoder/figures/style.R"))) { setwd(d); break }; d <- dirname(d) } })      # go to the project folder, wherever R was started; back again at the end
+source("paper/eeg_decoder/figures/style.R")
+o <- c("beta", "alpha", "low gamma", "sensorimotor", "edge"); k <- c("loss_not_retrained", "loss"); KC <- c(loss_not_retrained = "#D9820F", loss = dec)
+f <- rd("fs_retrain") |> mutate(x = match(condition, o) + ifelse(kind == "loss", .16, -.16)); m <- f |> group_by(condition, kind, x) |> summarise(v = mean(value), .groups = "drop")
+g <- ggplot(f, aes(x, value)) + geom_vline(xintercept = 3.5, linewidth = .3, colour = mute) + geom_hline(yintercept = 0, linetype = "11", linewidth = .3, colour = ink) + geom_line(aes(group = interaction(condition, subject)), colour = mute, alpha = .28, linewidth = .25) + geom_point(aes(fill = kind), shape = 21, size = 1.8, stroke = .3, colour = "white") +
+  geom_segment(data = m, aes(x = x - .09, xend = x + .09, y = v, yend = v), linewidth = .8, colour = ink) + geom_text(data = m, aes(x = x + ifelse(kind == "loss", .12, -.12), y = v, label = sprintf("%.2f", v), hjust = ifelse(kind == "loss", 0, 1)), size = 2.15, fontface = "bold", colour = ink) +
+  scale_fill_manual(values = KC, breaks = k, labels = c("removed from the test data only", "decoder trained without it"), name = NULL) + scale_x_continuous(breaks = 1:5, labels = c("Beta", "Alpha", "Low\ngamma", "Sensorimotor\nelectrodes (11)", "Edge\nelectrodes (13)"), limits = c(.5, 5.55), expand = c(0, 0)) + labs(x = NULL, y = "r lost (seed 0)", title = "Each dot is one participant") +
+  theme(legend.position = "top", legend.justification = "left", legend.key.size = unit(5, "pt"), legend.margin = margin(-2, 0, -4, 0))
+save_fig(g, "figS11_retrained", 78)

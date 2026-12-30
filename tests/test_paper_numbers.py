@@ -27,7 +27,7 @@ def written(name):
 
 
 def used():
-    text = written("captions.tex") + "".join(f.read_text(encoding="utf-8") for f in sorted((TEX / "tables").glob("*.tex")))
+    text = "".join(written(f) for f in ("captions.tex", "methods.tex", "results.tex", "discussion.tex", "introduction.tex", "abstract.tex", "supplement.tex", "statements.tex")) + "".join(f.read_text(encoding="utf-8") for f in sorted((TEX / "tables").glob("*.tex")))
     return set(re.findall(r"\\val\{([^}]+)\}", re.sub(r"^%(?!%).*$", "", text, flags=re.M)))
 
 
@@ -46,6 +46,28 @@ def test_every_number_used_exists_and_none_is_typed():
     assert not re.search(r"(?<![\d.])[01]?\.\d+(?!\d| s\b)", captions)           # no r, p or share by hand; bin widths in seconds may stay
 
 
+def test_no_result_is_typed_into_the_sections():
+    """Methods may hold filter settings and the gap of the baseline check, Results one bin width; every other decimal must be a macro."""
+    for name, allowed in (("methods.tex", {"0.5", "0.7", "0.25", "1.5", "1.96", "2.5", "97.5"}), ("results.tex", {"0.5", "1.5"}), ("discussion.tex", set()), ("introduction.tex", set()), ("abstract.tex", set())):
+        text = re.sub(r"\\val\{[^}]+\}", "", written(name))
+        assert set(re.findall(r"\d+\.\d+", text)) <= allowed, name
+
+
+def test_every_citation_is_in_the_bibliography_and_no_internal_name_is_used():
+    keys = set(re.findall(r"@\w+\{(\w+),", (ROOT / "paper/literature/references.bib").read_text(encoding="utf-8")))
+    text = written("methods.tex") + written("results.tex") + written("discussion.tex") + written("introduction.tex") + written("abstract.tex") + written("statements.tex")
+    cited = {k.strip() for group in re.findall(r"\\cite[pt]?\{([^}]+)\}", text) for k in group.split(",")}
+    assert cited and cited <= keys
+    assert not re.search(r"\bv[23]\b|\bE0\b|\bG[01]\b|pure[_ ]eeg|protocol [AB]\b|phase_swap|KG-GT", text, re.I)
+    assert not re.search(r"better than (the )?(LED|timing)|outperform|state of the art|preregister|for the first time", text, re.I)
+
+
+def test_the_baseline_check_is_complete():
+    m = pd.read_csv(CHECKS / "beta_baseline_match.csv")
+    assert (m.groupby("map").subject.nunique() == 12).all() and set(m["map"]) == {"test", "clean", "test_odd", "test_even"}
+    assert len(pd.read_csv(CHECKS / "lift_gaps.csv")) == 12 * 62 and len(pd.read_csv(CHECKS / "beta_baseline.csv")) == 384
+
+
 def test_every_number_names_a_source_that_exists(fresh):
     for source in fresh.source.unique():
         for part in re.split(r", (?=\S+\.csv)", source):
@@ -54,8 +76,46 @@ def test_every_number_names_a_source_that_exists(fresh):
                 assert any(p.exists() for p in places), part
 
 
-def test_the_full_lift_reference_and_the_hold_level_stay_out(fresh):
-    assert not fresh.key.str.contains("full|hold", case=False).any() and not fresh.source.str.contains("led_full_lift").any()
+def test_the_whole_lift_reference_is_reported_wherever_the_decoder_is_judged(value, fresh):
+    """The LED reference that covers the whole lift beats the decoder; the reader must see it, and the hold level stays out."""
+    assert value["r.led_whole"] > value["r.decoder"] and value["ba.led_whole"] > value["ba.decoder"] and value["cc.led_whole"] > value["cc.decoder"]
+    for name in ("abstract.tex", "results.tex", "discussion.tex"):
+        assert r"\val{r.led_whole}" in written(name), name
+    assert "ba.led_whole" in written("tables/table2.tex") and "cc.led_whole" in written("supplement.tex")
+    assert not fresh.key.str.contains("hold_level").any()
+
+
+def test_figure_7_shows_the_published_table_and_our_runs(value):
+    """Published models: every participant and muscle as printed in their Table 2. Ours: held-out series and their protocol."""
+    shown = pd.read_csv(PAPER / "results/figures/f7_muscles.csv").query("view == 'all seeds'").set_index(["model", "subject", "muscle"]).value
+    table = pd.read_csv(ROOT / "pure_eeg/amiri2025_table2.csv").query("participant != 'overall'")
+    for t in table.itertuples():
+        assert shown[f"{t.method} (published)", f"P{t.participant}", t.muscle] == pytest.approx(t.cc_mean)
+    mean = shown.groupby("model").mean()
+    assert len(mean) == 9 and mean["cue timing, whole lift"] == pytest.approx(value["cc.led_whole"]) and mean["decoder"] == pytest.approx(value["cc.decoder"]) and mean["decoder, their split"] == pytest.approx(value["theirs.their_features"])
+
+
+def test_the_review_checks_support_their_sentences(value):
+    """Results and Discussion: no muscle-specific signal beyond LED timing, a very small signal of the single lift, onsets followed very weakly."""
+    assert value["rv.own.gain"] > 0 and value["rv.own_led.gain"] > value["rv.own.gain"] and value["rv.own_both.p"] < .05
+    assert 0 < value["rv.length.decoder.random.low"] and value["rv.length.decoder.random.value"] < .05 and abs(value["rv.length.timing.random.value"]) < .005
+    assert abs(value["rv.led.timing.random.value"]) > .05                                        # why the second version exists
+    assert value["rv.onset.value"] == pytest.approx(value["onset.r"]) and value["rv.offset.value"] == pytest.approx(value["offset.r"]) and value["rv.offset_led.value"] == pytest.approx(value["offset.r.given_led_off"])
+    assert max(value[f"rv.{k}.p"] for k in ("onset", "offset", "offset_led")) < .001 and value["rv.onset.value"] < .1
+    assert all(value[f"rv.sign.{k}.beta.below"] >= 11 for k in ("sensorimotor", "frontal", "temporal", "occipital")) and value["rv.sign.P1"] > .1
+    for name in ("abstract.tex", "introduction.tex", "results.tex"):
+        assert "not track single onsets" not in written(name) and "only very weakly" in written(name), name
+
+
+def test_the_retrained_decoders_support_their_sentences(value):
+    """60 runs; both rules fail; beta has the largest mean loss but no significant lead, and more than half of its old loss is gone."""
+    d = pd.read_csv(ROOT / "pure_eeg/results/paper/retrain.csv")
+    assert len(d) == 5 * 12 * 5 and (d.groupby("condition").subject.nunique() == 12).all() and set(d.seed) == {0}
+    assert all(value[f"rt.{k}.outcome"] == "does not hold" and value[f"rt.{k}.p"] >= .05 for k in ("beta_alpha", "beta_low_gamma", "sensorimotor_edge"))
+    names = ("beta", "alpha", "low_gamma", "sensorimotor", "edge")
+    assert value["rt.beta"] == max(value[f"rt.{k}"] for k in names) and value["rt.beta"] < .5 * value["rt.beta.old"]
+    assert max(value[f"rt.{k}.p"] for k in names) == value["rt.low_gamma.p"] < .05 and all(value[f"rt.{k}"] < value[f"rt.{k}.old"] for k in names)
+    assert all("trained without beta" in written(f).lower() or "never received beta" in written(f) for f in ("abstract.tex", "introduction.tex", "discussion.tex"))
 
 
 def test_the_outcome_of_every_rule_follows_from_the_numbers(value):
@@ -103,7 +163,7 @@ def test_ica_was_repeated_for_every_series_and_gives_the_stored_eeg():
 
 
 def test_the_limitation_sentence_has_its_source():
-    """An LED average over the whole lift predicts the envelopes more accurately than the decoder."""
+    """An LED average over the whole lift predicts the envelopes more accurately than the decoder: from the stored file."""
     d = pd.read_csv(CHECKS / "led_full_lift.csv").query("measure == 'r'")
     d = d.groupby(["source", "subject", "seed"]).value.mean().groupby(["source", "subject"]).mean().unstack("source")
     assert len(d) == 12 and round(d["LED time, whole lift"].mean(), 2) == .75 > round(d["decoder"].mean(), 2) == .65

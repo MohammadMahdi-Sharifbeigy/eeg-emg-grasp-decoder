@@ -32,8 +32,8 @@ are averaged first (the decoder also over seeds), scaled so that 0 is rest and 1
 recorded envelope, and then averaged over the 12 participants; bands: standard error. Shading: median length of the task
 phases. The two averages of a participant correlate with a median r of [0.98] AD, [0.95] BR, [0.92] FD, [0.96] ED and [0.91]
 FDI; the short burst at lift-off is not reproduced. Bursts at put-down are blurred here because holds differ in length. (c) Correlation per
-muscle; grey: within-window time-shuffled EEG. (d) The same accuracy next to four references: within-window time-shuffled EEG
-(moments in random order inside consecutive 8 s windows of the test recording, which keeps the average of each window), a model of LED timing without EEG (terms from 2 s before to 3 s after the LED), the decoder with the EEG of another
+muscle; grey: within-window time-shuffled EEG. (d) The same accuracy next to five references: within-window time-shuffled EEG
+(moments in random order inside consecutive 8 s windows of the test recording, which keeps the average of each window), two models of LED timing without EEG (terms from 2 s before to 3 s after the LED, and the average training envelope from 0 to 8 s after the LED, which covers the whole lift), the decoder with the EEG of another
 trial whose events were aligned in time, and a model that knows the times of all eight task events from the sensors.
 
 **Figure 3. Onset and offset.** (a) Two neighbouring lifts of participant P4, all five muscles, recorded (shaded) and
@@ -42,7 +42,7 @@ last moment above half height (dotted) of the active period that starts within 3
 same rule reads both envelopes and uses no other event. Of all neighbouring pairs of this participant in which every onset and
 offset was found, this pair has the smallest largest error; (c) gives the errors of all participants. Each row has its own
 scale; very high peaks are cut at the top of the row. (b) Share of moments
-correctly called active or at rest (balanced accuracy); LED timing: the model of Figure 2d, -2 to +3 s around the LED. (c) Median error of onset and offset; fixed delay: the median delay
+correctly called active or at rest (balanced accuracy); LED timing: the two models of Figure 2d. (c) Median error of onset and offset; fixed delay: the median delay
 after LED on or LED off in the training series. (d) Offsets of single lifts, from the mean of their series; with several seeds
 each lift counts once in total. (e) Correlation
 over single lifts; grey: the same prediction moved in time by half a series. The decoder reads EEG from before and after
@@ -50,7 +50,7 @@ each moment, so these are errors of timing, not of advance warning.
 
 **Figure 4. Where the decoder looks.** Gradient-weighted attention composed over all layers, 8 s around lift-off. (a) Share
 per electrode; rings: the three largest. (b) Drop of beta power (13 to 30 Hz) in the second before lift-off, against 2 to 1 s before the hand
-starts to move. Both come from the same 62 test lifts of each participant. (c) Both, per electrode, with standard errors of
+starts to move. Both come from the [62] test lifts of each participant (attention: the [60] to [62] whose 8 s window fits into the series). (c) Both, per electrode, with standard errors of
 the attention. (d) Share per electrode in each 0.1 s. (e) What each muscle takes from the others. (f) The map for each
 muscle. The explained moment in (d) and each muscle's own share in (e) are left out: the method adds them by construction.
 
@@ -70,10 +70,13 @@ taken at random from the whole head (mean of 20 sets). Sensorimotor electrodes c
 (p = [0.47]); P2 relies on them most. (e) One frequency band (Hz) removed at every electrode. Beta costs most on
 average; its lead over alpha is not significant after correction ([0.052]). (f) One band removed in one region.
 
-**Figure 7. Comparison with published models.** Correlation on the EMG target of Amiri and Shalchyan (2025), all five muscles
-and 12 participants. LED timing: a model without EEG, terms from 2 s before to 3 s after the LED. Left of the
-line: whole recording series held out. Right: values published in their Table 2 for their own split, in which test lifts
-come from series that are also in training. (a) All models. (b) Per muscle, mean and standard error.
+**Figure 7. Comparison with published models.** Correlation on the EMG target of Amiri and Shalchyan (2025), 12 participants.
+Our split: whole recording series held out; our decoder is the mean of three seeds. Next to it, on the same series: their linear
+model fitted by us, and three references without EEG, namely the two models of LED timing of Figure 2d and the model that knows all
+event times. Their split: the test lifts are not used for training but come from the same series as the training lifts. For this
+split our decoder was trained on their features and target; each value is the mean of five repeats, each with another random test
+part and another seed. Published: the values of their Table 2 for every participant and muscle. (a) Mean of the five muscles.
+(b) Per muscle; dots and bars: mean and standard error over the 12 participants.
 
 ## Supplement: participants and seeds apart
 
@@ -81,18 +84,18 @@ come from series that are also in training. (a) All models. (b) Per muscle, mean
 (b) Per muscle, seeds averaged. (c) The group in each seed, for the participants with all three seeds.
 
 **Figure S2. Attention map of every participant and seed.** Share per electrode around lift-off, as in Figure 4a, for each
-seed and their mean, next to the participant's own drop of beta power in the same 62 test lifts. All heads of one kind share one colour scale.
+seed and their mean, next to the participant's own drop of beta power in the same test lifts. All heads of one kind share one colour scale.
 Numbers: match of the hot spots, 1 - d / d0. d is the earth mover's distance over the head between the shares above the mean
 of each map, and d0 its mean when one map is turned by 30 to 330 degrees, which keeps the shape and changes the place. 1: the
 same place; 0: chance; below 0: farther apart than chance. Between seeds: mean of the three pairs, [0.50] over
-participants. With beta: mean map of the seeds against the beta map, [0.26] over participants (above its turned
+participants. With beta: mean map of the seeds against the beta map, [0.27] over participants (above its turned
 maps in [11] of 12, Wilcoxon p = [0.0015]).
 
 **Figure S3. Does the map depend on the seed?** (a) Group map in each seed for the same participants. (b) Match of the hot
 spots, as in Figure S2, between every two trained decoders; boxes: one participant; white: chance. (c) Mean match with the
-participant's other seeds ([0.50]), with the decoders of other participants ([0.16]), and with turned maps
-(0 by definition). Seeds match better than other participants in [12] of 12 (p = [0.0005]), and other
-participants better than turned maps in [11] of 12 (p = [0.0010]). Criterion C2, fixed
+participant's other seeds ([0.50]) and with the decoders of other participants ([0.16]); dotted line: turned
+maps, 0 by definition. Seeds match better than other participants in [12] of 12 (p = [0.0005]), and other
+participants better than turned maps in [12] of 12 (p = [0.0005]). Criterion C2, fixed
 before the runs, uses the Spearman correlation over electrodes ([0.71] between seeds, [0.17] between
 participants).
 
@@ -134,3 +137,9 @@ filling were run after the other results were known (post hoc robustness check; 
 of every participant without the edge electrodes and without low gamma; shaded: P1 and P2. A dark ring in (a) and (b) is P2.
 With time-shuffled filling, sensorimotor electrodes cost [0.20] against [0.09] for random sets, more in [12] of 12
 (p = [0.0005]); edge electrodes cost [0.05] against [0.13], more in [1] of 12 (p = [0.0015]). The outcomes of the rules rest on the first filling only.
+
+**Figure S11. Decoders trained without an input.** Loss of r against the full decoder, seed 0, when a band or a group of electrodes
+is removed from the test data of the finished decoder (as in Figure 6), and when a new decoder is trained from the start without
+it. Lines join the two values of a participant; bars: mean. Rule R1: the retrained loss is larger for beta than for alpha
+(p = [0.077]) and for low gamma (p = [0.068], both after Holm's correction). Rule R2: it is larger for the sensorimotor than for
+the edge electrodes (p = [0.176]). Neither rule holds.

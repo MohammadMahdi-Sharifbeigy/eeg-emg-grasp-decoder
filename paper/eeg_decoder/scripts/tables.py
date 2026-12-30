@@ -4,6 +4,8 @@
   tables/table2.tex   every fixed rule: threshold, value, outcome, the failed ones included
   tables/tableS1.tex  correlation per participant and muscle, active or at rest, onset and offset error
   tables/tableS2.tex  loss of every participant without sensorimotor electrodes, edge electrodes, beta, low gamma, both fillings
+  tables/tableS4.tex  attention against the beta drop with a baseline far from the previous lift (post hoc check)
+  tables/tableS5.tex  checks from stored data that were added after all other results (post hoc)
   tables/tableS3.tex  output for each muscle against the envelope of each muscle, and the recorded muscles
 
     env/Scripts/python.exe -m paper.eeg_decoder.scripts.tables
@@ -47,15 +49,15 @@ def table2() -> str:
         ["C1", "Does removing marked input change the output?", "top 5\\% above random in at least 10 of 12", rf"{v('rule.C1.value')} of 12", o("C1")],
         ["C2", "Does the map repeat?", "split-half at least 0.6; seeds above the null in at least 9 of 12", rf"{v('rule.C2.value')}; {v('rule.C2.n')} of 12", o("C2")],
         ["C3", "Does it follow the beta drop?", "$p<0.05$, positive, top three electrodes sensorimotor", rf"mean Spearman {v('rule.C3.rho')}, $p={v('rule.C3.value')}$; beta drop of all {v('n.lifts.all')} lifts, as fixed", o("C3")],
-        ["C4", "Is it free of edge electrodes?", "share of 13 edge electrodes at most 0.406", v("rule.C4.value"), o("C4")],
+        ["C4", "Do edge electrodes get no more than an even share?", "share of 13 edge electrodes at most 0.406 (13 of 32)", v("rule.C4.value"), o("C4")],
         ["C5", "Does each muscle have its own map?", "maps differ more between muscles than between seeds, $p<0.05$", rf"difference {v('rule.C5.difference')}", o("C5")],
         None,
         ["O1", "Is beta the band that matters most?", "beta above each other band, $p<0.05$ (Holm)", rf"theta $p={v('beta_above.theta.p')}$, alpha $p={v('beta_above.alpha.p')}$, low gamma $p={v('beta_above.low_gamma.p')}$", o("O1")],
         ["O2", "Do sensorimotor electrodes matter?", "above random sets of 11 in at least 10 of 12, $p<0.05$", rf"{v('drop.sensorimotor:3')} against {v('drop.sensorimotor.random:3')}; {v('drop.sensorimotor.n')} of 12, $p={v('drop.sensorimotor.p')}$", o("O2")],
         ["O3", "Do edge electrodes matter less?", "below random sets of 13, $p<0.05$", rf"{v('drop.edge:3')} against {v('drop.edge.random:3')}; higher in {v('drop.edge.n')} of 12, $p={v('drop.edge.p:2')}$", o("O3")],
         None,
-        ["T1", "Active or at rest?", rf"above LED timing, $p<0.05$", rf"{v('ba.decoder:3')} against {v('ba.led:3')}; {v('ba.led.n')} of 12, $p={v('ba.led.p')}$", rf"{v('rule.T1')}, against the reference as fixed ($-${v('set.led.from')} to +{v('set.led.to')} s)"],
-        ["T2", "Offsets lift by lift?", "above the prediction moved in time and above 0, also with LED-off accounted for", rf"$r={v('offset.r')}$ against {v('offset.r.null')}, $p={v('offset.r.p')}$; {v('offset.r.given_led_off')} against {v('offset.r.given_led_off.null')}, $p={v('offset.r.given_led_off.p0')}$", o("T2")],
+        ["T1", "Active or at rest?", rf"above LED timing, $p<0.05$", rf"{v('ba.decoder:3')} against {v('ba.led:3')}; {v('ba.led.n')} of 12, $p={v('ba.led.p')}$", rf"{v('rule.T1')}, against the reference as fixed ($-${v('set.led.from')} to +{v('set.led.to')} s); LED timing over the whole lift is higher ({v('ba.led_whole:3')})"],
+        ["T2", "Offsets lift by lift?", "above the prediction moved in time and above 0, also with LED-off accounted for", rf"$r={v('offset.r')}$ against {v('offset.r.null')}, $p={v('offset.r.p')}$; {v('offset.r.given_led_off')} against {v('offset.r.given_led_off.null')}, $p={v('offset.r.given_led_off.p')}$ (above 0: $p={v('offset.r.given_led_off.p0')}$)", o("T2")],
     ])
 
 
@@ -86,11 +88,33 @@ def table_s3() -> str:
     return table("@{}l" + "r" * 5 + "@{}", ["Envelope of", *MUSCLES], rows)
 
 
+def table_s4() -> str:
+    half = lambda k: [v(f"base.{k}.rho"), v(f"base.{k}.rho.p"), v(f"base.{k}.match"), rf"{v(f'base.{k}.match.n')} of 12", v(f"base.{k}.match.p")]
+    return table("@{}p{0.34\\textwidth}rrrrr@{}", ["Lifts used for the beta drop", "Rho", "$p$", "Match", "Nearer", "$p$"],
+                 [["All test lifts", *half("all")], ["Baseline at least 1.5 s after the previous lift", *half("clean")], ["Odd test lifts, any baseline", *half("odd")], ["Even test lifts, any baseline", *half("even")]])
+
+
+def table_s5() -> str:
+    row = lambda text, key, d="": [text, v(f"rv.{key}.value{d}"), v(f"rv.{key}.against{d}"), rf"{v(f'rv.{key}.n')} of 12", v(f"rv.{key}.p")]
+    sign = lambda text, key: [text, v(f"rv.sign.{key}.value"), "0", rf"{v(f'rv.sign.{key}.below')} of 12 below", v(f"rv.sign.{key}.p")]
+    return table("@{}p{0.52\\textwidth}rrrr@{}", ["Check", "Value", "Reference", "Participants", "$p$"], [
+        ["\\emph{Part of a muscle that the others do not explain: own output against the other outputs}", "", "", "", ""],
+        row("Decoder", "own"), row("LED timing, whole lift", "own_led"), ["Own minus other: decoder against LED timing", v("rv.own.gain"), v("rv.own_led.gain"), rf"{v('rv.own_both.n')} of 12", v("rv.own_both.p")], None,
+        ["\\emph{Average lift after LED on and LED off removed: same lift against random lifts}", "", "", "", ""],
+        row("Decoder", "led.decoder.random"), row("LED timing, whole lift", "led.timing.random"), None,
+        ["\\emph{The time from LED on to LED off also removed}", "", "", "", ""],
+        row("Decoder", "length.decoder.random"), row("Decoder, against neighbouring lifts", "length.decoder.neighbour"), row("LED timing, whole lift", "length.timing.random"), None,
+        ["\\emph{Correlation over single lifts against permuted lifts}", "", "", "", ""],
+        row("Onset", "onset"), row("Offset", "offset"), row("Offset, LED off accounted for", "offset_led"), None,
+        ["\\emph{Output and band power over time}", "", "", "", ""],
+        *(sign(f"{band}, {name}", f"{key}.{b}") for band, b in (("Beta", "beta"), ("Low gamma", "low_gamma")) for name, key in (("sensorimotor", "sensorimotor"), ("frontal edge", "frontal"), ("temporal edge", "temporal"), ("occipital edge", "occipital")))])
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, build in (("table1", table1), ("table2", table2), ("tableS1", table_s1), ("tableS2", table_s2), ("tableS3", table_s3)):
+    for name, build in (("table1", table1), ("table2", table2), ("tableS1", table_s1), ("tableS2", table_s2), ("tableS3", table_s3), ("tableS4", table_s4), ("tableS5", table_s5)):
         (OUT / f"{name}.tex").write_text("% Written by paper/eeg_decoder/scripts/tables.py. Do not edit.\n" + build(), encoding="utf-8", newline="")
-    print("5 tables in", OUT.relative_to(PAPER.parents[2]) if PAPER.parents[2] in OUT.parents else OUT)
+    print("7 tables in", OUT.relative_to(PAPER.parents[2]) if PAPER.parents[2] in OUT.parents else OUT)
 
 
 if __name__ == "__main__":

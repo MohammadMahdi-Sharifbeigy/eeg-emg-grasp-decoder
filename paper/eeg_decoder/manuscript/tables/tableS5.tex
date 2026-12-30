@@ -1,0 +1,35 @@
+% Written by paper/eeg_decoder/scripts/tables.py. Do not edit.
+\begin{tabular}{@{}p{0.52\textwidth}rrrr@{}}
+\toprule
+\textbf{Check} & \textbf{Value} & \textbf{Reference} & \textbf{Participants} & \textbf{$p$} \\
+\midrule
+\emph{Part of a muscle that the others do not explain: own output against the other outputs} &  &  &  &  \\
+Decoder & \val{rv.own.value} & \val{rv.own.against} & \val{rv.own.n} of 12 & \val{rv.own.p} \\
+LED timing, whole lift & \val{rv.own_led.value} & \val{rv.own_led.against} & \val{rv.own_led.n} of 12 & \val{rv.own_led.p} \\
+Own minus other: decoder against LED timing & \val{rv.own.gain} & \val{rv.own_led.gain} & \val{rv.own_both.n} of 12 & \val{rv.own_both.p} \\
+\midrule
+\emph{Average lift after LED on and LED off removed: same lift against random lifts} &  &  &  &  \\
+Decoder & \val{rv.led.decoder.random.value} & \val{rv.led.decoder.random.against} & \val{rv.led.decoder.random.n} of 12 & \val{rv.led.decoder.random.p} \\
+LED timing, whole lift & \val{rv.led.timing.random.value} & \val{rv.led.timing.random.against} & \val{rv.led.timing.random.n} of 12 & \val{rv.led.timing.random.p} \\
+\midrule
+\emph{The time from LED on to LED off also removed} &  &  &  &  \\
+Decoder & \val{rv.length.decoder.random.value} & \val{rv.length.decoder.random.against} & \val{rv.length.decoder.random.n} of 12 & \val{rv.length.decoder.random.p} \\
+Decoder, against neighbouring lifts & \val{rv.length.decoder.neighbour.value} & \val{rv.length.decoder.neighbour.against} & \val{rv.length.decoder.neighbour.n} of 12 & \val{rv.length.decoder.neighbour.p} \\
+LED timing, whole lift & \val{rv.length.timing.random.value} & \val{rv.length.timing.random.against} & \val{rv.length.timing.random.n} of 12 & \val{rv.length.timing.random.p} \\
+\midrule
+\emph{Correlation over single lifts against permuted lifts} &  &  &  &  \\
+Onset & \val{rv.onset.value} & \val{rv.onset.against} & \val{rv.onset.n} of 12 & \val{rv.onset.p} \\
+Offset & \val{rv.offset.value} & \val{rv.offset.against} & \val{rv.offset.n} of 12 & \val{rv.offset.p} \\
+Offset, LED off accounted for & \val{rv.offset_led.value} & \val{rv.offset_led.against} & \val{rv.offset_led.n} of 12 & \val{rv.offset_led.p} \\
+\midrule
+\emph{Output and band power over time} &  &  &  &  \\
+Beta, sensorimotor & \val{rv.sign.sensorimotor.beta.value} & 0 & \val{rv.sign.sensorimotor.beta.below} of 12 below & \val{rv.sign.sensorimotor.beta.p} \\
+Beta, frontal edge & \val{rv.sign.frontal.beta.value} & 0 & \val{rv.sign.frontal.beta.below} of 12 below & \val{rv.sign.frontal.beta.p} \\
+Beta, temporal edge & \val{rv.sign.temporal.beta.value} & 0 & \val{rv.sign.temporal.beta.below} of 12 below & \val{rv.sign.temporal.beta.p} \\
+Beta, occipital edge & \val{rv.sign.occipital.beta.value} & 0 & \val{rv.sign.occipital.beta.below} of 12 below & \val{rv.sign.occipital.beta.p} \\
+Low gamma, sensorimotor & \val{rv.sign.sensorimotor.low_gamma.value} & 0 & \val{rv.sign.sensorimotor.low_gamma.below} of 12 below & \val{rv.sign.sensorimotor.low_gamma.p} \\
+Low gamma, frontal edge & \val{rv.sign.frontal.low_gamma.value} & 0 & \val{rv.sign.frontal.low_gamma.below} of 12 below & \val{rv.sign.frontal.low_gamma.p} \\
+Low gamma, temporal edge & \val{rv.sign.temporal.low_gamma.value} & 0 & \val{rv.sign.temporal.low_gamma.below} of 12 below & \val{rv.sign.temporal.low_gamma.p} \\
+Low gamma, occipital edge & \val{rv.sign.occipital.low_gamma.value} & 0 & \val{rv.sign.occipital.low_gamma.below} of 12 below & \val{rv.sign.occipital.low_gamma.p} \\
+\bottomrule
+\end{tabular}

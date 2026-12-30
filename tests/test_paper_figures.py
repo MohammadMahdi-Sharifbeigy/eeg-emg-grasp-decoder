@@ -13,7 +13,7 @@ DATA = ROOT / "paper" / "eeg_decoder" / "results" / "figures"
 SCRIPTS = sorted(FIGS.glob("fig[0-9S]*.R"))
 HEIGHTS = {"fig1_workflow": 209, "fig2_prediction": 132, "fig3_onset_offset": 154, "fig4_attention": 158, "fig5_layers": 172,
            "fig6_what_it_needs": 128, "fig7_comparison": 72, "figS1_accuracy_runs": 125, "figS2_maps_participants": 131, "figS3_maps_seeds": 142,
-           "figS4_layers_participants": 107, "figS5_layers_seeds": 165, "figS6_timing_runs": 120, "figS7_examples": 168, "figS8_plain_attention": 145, "figS9_heights": 128, "figS10_fillings": 175}
+           "figS4_layers_participants": 107, "figS5_layers_seeds": 165, "figS6_timing_runs": 120, "figS7_examples": 168, "figS8_plain_attention": 145, "figS9_heights": 128, "figS10_fillings": 175, "figS11_retrained": 78}
 SEED0 = ["fig2_prediction", "fig3_onset_offset", "fig4_attention", "fig5_layers", "fig6_what_it_needs", "fig7_comparison", "figS4_layers_participants"]
 needs_data = pytest.mark.skipif(not (DATA / "status.csv").exists(), reason="run paper.eeg_decoder.scripts.figure_data first")
 table = lambda name: pd.read_csv(DATA / f"{name}.csv")
@@ -218,7 +218,7 @@ def test_figure_values_equal_the_stored_results():
         assert table("status").runs[0] == 36
     for _, d in views("f2_refs"):
         refs = d.groupby("source").value.mean()
-        assert refs["shuffled EEG"] < refs["cue timing"] < refs["decoder"] < refs["event timing"]
+        assert refs["shuffled EEG"] < refs["cue timing"] < refs["decoder"] < refs["cue timing, whole lift"] < refs["event timing"]
 
 
 @needs_data

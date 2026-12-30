@@ -16,7 +16,7 @@ SEED_COL <- c(`0` = "#33206B", `1` = "#7A68C4", `2` = "#BDB2E6")
 MUS <- c("AD", "BR", "FD", "ED", "FDI")
 ink <- "#241F3D"; mute <- "#6A6880"; dec <- "#4B3F9E"; rec <- "#D8D5EA"; recline <- "#8C87A6"; grid_col <- "#ECEDF2"
 reach <- "#FDF3E1"; hold <- "#F0EEF9"; even_col <- "#F7F7F9"
-COL <- c(decoder = dec, `cue timing` = "#D9820F", `event timing` = "#5B6470", `shuffled EEG` = "#BFC4CC", `another trial's EEG` = "#9C93D6",
+COL <- c(decoder = dec, `decoder, their split` = "#9C93D6", `cue timing` = "#D9820F", `cue timing, whole lift` = "#9A5200", `event timing` = "#5B6470", `shuffled EEG` = "#BFC4CC", `another trial's EEG` = "#9C93D6",
          `fixed delay after LED` = "#C9A227", `decoder moved in time` = "#BFC4CC", `their mLR` = "#7CC9C9", `CNN-LSTM (published)` = "#2AA198",
          `mLR (published)` = "#7CC9C9", `MLP (published)` = "#C3E4E4")
 GRP <- c(sensorimotor = dec, edge = "#D9820F", other = "#9AA0AA")

@@ -10,8 +10,7 @@ Writes (paper/eeg_decoder/)
 
 Aggregation "A": muscles averaged, then seeds, then the 12 participants. "M": one muscle, seeds, participants.
 p values are two-sided Wilcoxon signed-rank tests over 12 participants, uncorrected unless the key belongs to a rule that
-asks for Holm. The full-lift LED reference (results/checks/led_full_lift.csv) supports one sentence of the Limitations and
-gets no macro on purpose.
+asks for Holm. The hold level in results/checks/led_full_lift.csv gets no macro on purpose.
 
     env/Scripts/python.exe -m paper.eeg_decoder.scripts.numbers
 """
@@ -24,6 +23,7 @@ import pandas as pd
 from scipy.stats import spearmanr, wilcoxon
 
 from eeg_controls import phase_baseline
+from pure_eeg import edges as E, occlusion
 from pure_eeg.config import CONFIG_PURE
 from pure_eeg.criteria import ARTIFACT, SENSORIMOTOR, sign_flip_p
 from v3.evaluate import holm
@@ -89,6 +89,17 @@ def settings(n: Numbers) -> None:
     n.add("set.loss.ccc", c["loss"]["w_ccc"], 1, "weight of the agreement term", src)
     n.add("set.loss.diff", c["loss"]["w_diff"], 1, "weight of the step-to-step term", src)
     n.add("set.patience", c["training"]["patience"], 0, "epochs without improvement before stopping", src)
+    t, m, w = c["training"], c["model"], c["loss"]
+    for key, v, d, what in (("lr", t["lr"], 3, "learning rate"), ("weight_decay", t["weight_decay"], 2, "weight decay"), ("batch", t["batch_size"], 0, "batch size"), ("warmup", t["warmup_epochs"], 0, "warm-up epochs"),
+                            ("epochs", t["max_epochs"], 0, "largest number of epochs"), ("clip_norm", t["grad_clip_norm"], 0, "gradient clipping"), ("huber", w["huber_delta"], 1, "Huber threshold"), ("dropout", m["dropout"], 1, "dropout"),
+                            ("electrode_dropout", m["electrode_dropout"], 1, "share of electrodes dropped in training"), ("muscle_dropout", m["muscle_dropout"], 1, "dropout in the muscle graphs"), ("dim.electrode", m["electrode_dim"], 0, "features per electrode"), ("dim.time", m["d_model"], 0, "features per moment"),
+                            ("dim.ff", m["ffn_dim"], 0, "width of the feed-forward step"), ("dim.muscle", m["node_dim"], 0, "features per muscle"), ("residual", c["interp"]["residual"], 1, "weight of the skip connection in the maps"), ("n_null", c["evaluation"]["n_null"], 0, "time-shuffled copies"),
+                            ("n_swap", c["evaluation"]["n_swap"], 0, "draws of the trial swap"), ("clip_z", c["eeg"]["clip"], 0, "limit of the normalised EEG (SD)"), ("n_deletions", c["interp"]["n_random"], 0, "random deletions")):
+        n.add(f"set.{key}", v, d, what, src)
+    for key, v, d, what in (("edge.smooth", E.SMOOTH_HZ, 0, "low-pass before the onset rule (Hz)"), ("edge.low", E.LOW, 0, "percentile of rest"), ("edge.high", E.HIGH, 0, "percentile of activity"), ("edge.height", 100 * E.PRIMARY, 0, "height (%)"),
+                            ("edge.gap", E.GAP_S, 1, "shortest rest (s)"), ("edge.run", E.MIN_RUN_S, 1, "shortest active period (s)"), ("edge.before", E.BEFORE_S, 1, "search from (s before the LED)"), ("edge.after", E.START_S, 0, "search to (s after the LED)")):
+        n.add(f"set.{key}", v, d, what, "pure_eeg/edges.py")
+    n.add("set.n_random", occlusion.N_RANDOM, 0, "random sets per region", "pure_eeg/occlusion.py"), n.add("set.n_shuffled", occlusion.N_SHUFFLED, 0, "time-shuffled copies in the removal tests", "pure_eeg/occlusion.py")
     lags = phase_baseline.LAGS
     n.add("set.led.from", -lags.min(), 0, "LED timing: seconds before the LED", "eeg_controls/phase_baseline.py", "LAGS")
     n.add("set.led.to", lags.max(), 0, "LED timing: seconds after the LED", "eeg_controls/phase_baseline.py", "LAGS")
@@ -99,6 +110,7 @@ def settings(n: Numbers) -> None:
     n.add("n.weights", f"{sum(p.numel() for p in build_student(c, np.eye(5, dtype=np.float32)).parameters()):,}", 0, "weights of the decoder", "the model built from its config")
     runs = [json.load(open(f)) for f in glob.glob(str(ROOT / "outputs/checkpoints_pure_eeg/strict/s*/P*/history.json"))]
     n.add("n.runs", len(runs), 0, "trained decoders", "outputs/checkpoints_pure_eeg/strict", "history.json")
+    n.add("train.epochs", np.median([r["epochs_run"] for r in runs]), 0, "epochs of a decoder, median", "history.json", "epochs_run", "median of runs")
     n.add("train.minutes", np.median([r["total_time_s"] for r in runs]) / 60, 0, "training time of a decoder, median (min)", "history.json", "total_time_s", "median of runs")
     beta, ica = read("beta_drop", CHECKS), read("ica_components", CHECKS)
     n.add("n.lifts.test", beta.n_test.iloc[0] if beta.n_test.nunique() == 1 else np.nan, 0, "test lifts per participant", "checks/beta_drop.csv", "n_test")
@@ -160,6 +172,63 @@ def timing(n: Numbers) -> None:
             n.add(f"{key}.p0", wilcoxon(a).pvalue, 4, f"{which} {col} against 0: p", "edges.csv", col, "Wilcoxon over 12")
 
 
+def whole_lift(n: Numbers) -> None:
+    """LED timing over the whole lift, 0 to 8 s after the LED (scripts/led_full_lift.py), against the decoder."""
+    d, src = read("led_full_lift", CHECKS), "checks/led_full_lift.csv"
+    of = lambda source, measure: each(d[(d.source == source) & (d.measure == measure)], "value")
+    for key, measure, what in (("r", "r", "correlation"), ("ba", "balanced_accuracy", "active or at rest"), ("cc", "cc", "CC on the published EMG target")):
+        led = of("LED time, whole lift", measure)
+        n.add(f"{key}.led_whole", led.mean(), 2, f"{what}, LED timing over the whole lift", src, "value", "A"), n.pair(f"{key}.led_whole", led, of("decoder", measure), f"{what}: LED timing over the whole lift above the decoder", src)
+    both, led = of("LED time and decoder", "r_apart_mix"), of("LED time, whole lift", "r_apart")
+    n.add("r.led_and_decoder", both.mean(), 2, "correlation within a series, weighted sum of LED timing and decoder", src, "value", "A"), n.add("r.led_within", led.mean(), 2, "correlation within a series, LED timing over the whole lift", src, "value", "A")
+    n.pair("r.led_and_decoder", both, led, "LED timing and decoder above LED timing alone", src)
+
+
+def coverage(n: Numbers) -> None:
+    edge = read("edges")
+    for key, source in (("decoder", "decoder"), ("led", "cue timing"), ("null", "decoder moved in time")):
+        d = edge[(edge.frac == 0.5) & (edge.source == source) & (edge.edge == "onset")]
+        n.add(f"coverage.{key}", 100 * each(d, "coverage").mean(), 0, f"lifts in which the rule finds onset and offset, {source} (%)", "edges.csv", "coverage", "A")
+
+
+def baseline(n: Numbers) -> None:
+    """Post hoc check of the beta baseline (scripts/beta_baseline.py)."""
+    gap, b, m = (read(f, CHECKS) for f in ("lift_gaps", "beta_baseline", "beta_baseline_match"))
+    x, src = gap.gap.dropna(), "checks/lift_gaps.csv"
+    n.add("base.overlap", 100 * (x < 0).mean(), 0, "lifts whose baseline starts before the previous movement ended (%)", src, "gap"), n.add("base.close", 100 * ((x >= 0) & (x < 1.5)).mean(), 0, "lifts whose baseline starts within 1.5 s after it (%)", src, "gap")
+    n.add("base.n_clean.min", b.n_clean.min(), 0, "lifts with a clean baseline per participant, smallest", "checks/beta_baseline.csv", "n_clean"), n.add("base.n_clean.max", b.n_clean.max(), 0, "the same, largest", "checks/beta_baseline.csv", "n_clean")
+    acc = read("beta_and_accuracy", CHECKS).set_index("subject").r
+    for kind, key in (("test", "all"), ("clean", "clean")):
+        d = b.pivot(index="subject", columns="name", values=kind)
+        n.add(f"base.{key}.drop", d[list(SENSORIMOTOR)].mean().mean(), 1, f"beta drop over the sensorimotor electrodes, {key} (%)", "checks/beta_baseline.csv", kind, "participants, electrodes")
+        n.add(f"base.{key}.top4", ", ".join(d.mean().nlargest(4).index), 0, f"electrodes with the largest drop, {key}", "checks/beta_baseline.csv", kind)
+        rho, p = spearmanr(d.loc[acc.index, list(SENSORIMOTOR)].mean(axis=1), acc)
+        n.add(f"base.{key}.accuracy.rho", rho, 2, f"beta drop against accuracy, {key}: Spearman", "checks/beta_baseline.csv", kind), n.add(f"base.{key}.accuracy.p", p, 3, f"the same, {key}: p", "checks/beta_baseline.csv", kind)
+    for kind, key in (("test", "all"), ("clean", "clean"), ("test_odd", "odd"), ("test_even", "even")):
+        d, src = m[m["map"] == kind], "checks/beta_baseline_match.csv"
+        n.add(f"base.{key}.rho", d.rho.mean(), 3, f"attention against beta drop, Spearman, {key}", src, "rho"), n.add(f"base.{key}.rho.p", sign_flip_p(d.rho.to_numpy()), 4, f"the same, {key}: p", src, "rho", "sign flips over 12")
+        n.add(f"base.{key}.match", d.match.mean(), 2, f"hot-spot match, {key}", src, "match"), n.add(f"base.{key}.match.n", (d["shift"] < d.chance).sum(), 0, f"nearer than turned maps, {key}: participants", src, "shift, chance", "count"), n.add(f"base.{key}.match.p", wilcoxon(d.chance, d["shift"]).pvalue, 4, f"nearer than turned maps, {key}: p", src, "shift, chance", "Wilcoxon over 12")
+
+
+def hold(n: Numbers) -> None:
+    """Descriptive: does the beta drop last into the hold? Stored maps over all lifts, the baseline of rule C3."""
+    d, src = pd.read_csv(ROOT / "eeg_controls/results/reference/reference_maps.csv"), "eeg_controls/results/reference/reference_maps.csv"
+    d = -d[(d.kind == "erd") & (d.band == "beta") & d.electrode.isin(SENSORIMOTOR)].groupby(["window", "subject"]).value.mean().unstack("window").loc[PEOPLE]
+    n.add("hold.beta", d.hold.mean(), 0, "beta drop from 0.5 to 1.5 s after lift-off, sensorimotor electrodes (%)", src, "value", "electrodes, participants"), n.add("hold.beta.before", d.lift_off.mean(), 0, "beta drop in the second before lift-off, the same lifts (%)", src, "value", "electrodes, participants")
+    n.pair("hold.beta", d.lift_off, d.hold, "beta drop larger before lift-off than in the hold", src)
+
+
+def published_split(n: Numbers) -> None:
+    """Supplementary note 1: earlier runs with the target and split of Amiri and Shalchyan."""
+    for key, folder, model, meaning in (("own_features", "protocol_B", "pure model", "our features"), ("their_features", "protocol_A", "pure model", "their features"), ("events", "protocol_A", "timing phase", "event times, no EEG")):
+        src = f"pure_eeg/results/{folder}/summary.csv"
+        n.add(f"theirs.{key}", pd.read_csv(ROOT / src).set_index("model").cc[model], 2, f"CC under the published split, {meaning}", src, "cc", "60 runs")
+    runs = lambda name: pd.read_csv(ROOT / f"pure_eeg/results/{name}.csv")
+    linear, plain, gap = runs("protocol_A/mlr"), runs("protocol_A/model"), runs("protocol_A_gap5s/model")
+    n.add("theirs.linear", linear.cc.mean(), 2, "CC under the published split, their linear model fitted by us", "pure_eeg/results/protocol_A/mlr.csv", "cc", "60 runs")
+    n.add("theirs.gap", gap.cc.mean(), 2, "CC under the published split, 5 s around the test part left out of training", "pure_eeg/results/protocol_A_gap5s/model.csv", "cc", "12 runs, repeat 0"), n.add("theirs.no_gap", plain[plain["repeat"].isin(gap["repeat"])].cc.mean(), 2, "the same repeat without the gap", "pure_eeg/results/protocol_A/model.csv", "cc", "12 runs, repeat 0")
+
+
 def maps(n: Numbers) -> None:
     f4 = read("f4_electrodes", FIG).query("view == 'all seeds'")
     for g, k in (("sensorimotor", len(SENSORIMOTOR)), ("edge", len(ARTIFACT)), ("other", 32 - len(SENSORIMOTOR) - len(ARTIFACT))):
@@ -169,13 +238,14 @@ def maps(n: Numbers) -> None:
     s = m[m.name.isin(SENSORIMOTOR)].groupby(["subject", "seed"]).att.sum().groupby("subject").mean()
     n.add("att.sensorimotor.n", (s > 100 * len(SENSORIMOTOR) / 32).sum(), 0, "participants above the even share", "figures/fs_maps.csv", "att", "count")
     n.add("att.top3", ", ".join(f4.nlargest(3, "att").name), 0, "electrodes with the largest shares", "figures/f4_electrodes.csv", "att")
+    used = [int(np.load(x)["n_events"]) for x in glob.glob(str(PAPER / "interp/maps/*_lift_off.npz"))]
+    n.add("n.lifts.maps.min", min(used), 0, "test lifts behind a map, smallest", "interp/maps", "n_events"), n.add("n.lifts.maps.max", max(used), 0, "test lifts behind a map, largest", "interp/maps", "n_events")
     al, beta = read("fs_alike", FIG), read("fs_beta_shift", FIG).set_index("subject")
     al = al[(al.p1 != al.p2) | (al.s1 != al.s2)]
     own, other = al[al.p1 == al.p2].groupby("p1"), al[al.p1 != al.p2].groupby("p1")
-    turned = 1 - al.groupby("p1").chance.mean() / al.chance.mean()
     src = "figures/fs_alike.csv"
     n.add("match.seeds", own.score.mean().mean(), 2, "hot-spot match between seeds", src, "score", "pairs, participants"), n.pair("match.seeds", own.score.mean(), other.score.mean(), "seeds match better than participants", src)
-    n.add("match.people", other.score.mean().mean(), 2, "hot-spot match between participants", src, "score", "pairs, participants"), n.pair("match.people", other.score.mean(), turned, "participants match better than turned maps", src)
+    n.add("match.people", other.score.mean().mean(), 2, "hot-spot match between participants", src, "score", "pairs, participants"), n.pair("match.people", other.score.mean(), other.score.mean() * 0, "participants match better than turned maps", src)
     n.add("match.beta", beta.score.mean(), 2, "hot-spot match with the beta drop, test lifts", "figures/fs_beta_shift.csv", "score", "mean map of the seeds"), n.pair("match.beta", beta.chance, beta["shift"], "nearer than turned maps", "figures/fs_beta_shift.csv")
     n.add("map.rho.seeds", own.rho.mean().mean(), 2, "Spearman between seeds", src, "rho"), n.add("map.rho.people", other.rho.mean().mean(), 2, "Spearman between participants", src, "rho")
     lag = read("fs_layer_lag", FIG)
@@ -207,7 +277,8 @@ def removal(n: Numbers) -> None:
         for p in PEOPLE:
             for name, x in (("sensorimotor", d("region", "sensorimotor", fill)), ("edge", d("region", "edge", fill)), ("beta", band["beta"]), ("low_gamma", band["low gamma"])):
                 n.add(f"drop.{name}{tail}.{p}", x[p], 2, f"r lost without {name}, {p}, {fill} filling", "occlusion.csv", "drop", "muscles, seeds")
-    n.add("drop.beta_sensorimotor", d("band_region", "beta, sensorimotor").mean(), 2, "r lost without beta at sensorimotor electrodes", "occlusion.csv", "drop", "A")
+    for region in ("sensorimotor", "edge", "other"):
+        n.add(f"drop.beta_{region}", d("band_region", f"beta, {region}").mean(), 2, f"r lost without beta at the {region} electrodes", "occlusion.csv", "drop", "A")
     for e in ("C3", "C4"):
         x = each(one[one.electrode == e], "drop")
         n.add(f"drop.{e}", x.mean(), 3, f"r lost without {e}", "electrodes.csv", "drop", "A"), n.add(f"drop.{e}.n", (x > 0).sum(), 0, f"participants with a loss without {e}", "electrodes.csv", "drop", "count")
@@ -234,6 +305,10 @@ def published(n: Numbers) -> None:
     n.add("cc.cnnlstm.subset", lit.value["cc.cnnlstm.subset"], 2, "published CNN-LSTM, two muscles in five participants", "paper/literature/published_values.csv", "value")
 
 
+    for key in lit.index[lit.index.str.startswith("lit.")]:
+        n.add(key, lit.value[key], 2, lit.wording[key], "paper/literature/published_values.csv", "value")
+
+
 def small(n: Numbers) -> None:
     m, src = read("muscle_matrix", CHECKS), "checks/muscle_matrix.csv"
     same, rec = m.output == m.envelope, m.seed == -1
@@ -249,6 +324,57 @@ def small(n: Numbers) -> None:
         for k, v, d, name in (("rho", rho, 2, "Spearman"), ("p", p, 3, "p"), ("low", np.tanh(np.arctanh(rho) - half), 2, "95% interval, lower end"), ("high", np.tanh(np.arctanh(rho) + half), 2, "95% interval, upper end")):
             n.add(f"{key}.{k}", v, d, f"exploratory, beta drop ({what}) against accuracy: {name}", "checks/beta_and_accuracy.csv", f"{column}, r")
     n.add("explore.n", len(b), 0, "exploratory: participants", "checks/beta_and_accuracy.csv", "subject", "count")
+
+
+def review(n: Numbers) -> None:
+    """Post hoc checks from stored data (scripts/review_checks.py, scripts/review_summary.py); Table S5."""
+    src = "checks/review_summary.csv"
+    d = read("review_summary", CHECKS).set_index("what")
+
+    def pair(key, what, decimals=2):
+        r = d.loc[what]
+        for k, v, places in (("value", r["mean"], decimals), ("against", r.against, decimals), ("gain", r.difference, decimals), ("low", r.low, decimals), ("high", r.high, decimals), ("n", r.above, 0), ("below", 12 - r.above, 0), ("p", r.p, 4)):
+            n.add(f"rv.{key}.{k}", v, places, f"{what}: {k}", src, k)
+
+    pair("own", "decoder: own against other"), pair("own_led", "LED timing: own against other"), pair("own_both", "own minus other: decoder against LED timing")
+    for key, known in (("led", "LED on and off known"), ("length", "LED on and off, length known")):
+        for who, name in (("decoder", "decoder"), ("timing", "LED timing")):
+            for null in ("random", "neighbour"):
+                pair(f"{key}.{who}.{null}", f"{known}; {name}: same lift against {null} lift", 3)
+    n.add("rv.left", 100 * d.loc["share of variance left in the envelope", "mean"].iloc[-1], 0, "variance of the envelope left without the average lift (%)", src, "mean")
+    null = read("review_null", CHECKS)
+    for key, name in (("onset", "onset r"), ("offset", "offset r"), ("offset_led", "offset r given LED-off")):
+        x = null[null.measure == name]
+        n.add(f"rv.{key}.value", x.observed.mean(), 2, f"{name}, lift by lift", "checks/review_null.csv", "observed"), n.add(f"rv.{key}.against", x.null_mean.mean(), 2, f"{name}, lifts permuted", "checks/review_null.csv", "null_mean")
+        n.add(f"rv.{key}.n", (x.observed > x.null_mean).sum(), 0, f"{name} above permuted lifts: participants", "checks/review_null.csv", "observed, null_mean", "count"), n.add(f"rv.{key}.p", x.p_permutation.iloc[0], 4, f"{name}: share of permutations at or above", "checks/review_null.csv", "p_permutation")
+        n.add(f"rv.{key}.p_shift", d.loc[f"{name}: share of shifts at or above the observed value", "mean"], 3, f"{name}: share of 200 shifts at or above", src, "mean")
+    for region in ("sensorimotor", "frontal edge", "temporal edge", "occipital edge"):
+        for band in ("beta", "low gamma"):
+            pair(f"sign.{region.split()[0]}.{band.replace(' ', '_')}", f"output, {region}, {band}")
+    g = read("review_signs", CHECKS)
+    n.add("rv.sign.P1", g[(g.what == "output") & (g.region == "occipital edge") & (g.band == "low gamma") & (g.subject == "P1")].r.mean(), 2, "output and low gamma at occipital electrodes, P1", "checks/review_signs.csv", "r", "seeds")
+    h = read("review_hold", CHECKS).groupby("window")[["all", "clean"]].mean().loc["hold"]
+    n.add("rv.hold.all", h["all"], 1, "beta drop in the hold, all test lifts (%)", "checks/review_hold.csv", "all"), n.add("rv.hold.clean", h.clean, 1, "beta drop in the hold, clean baselines (%)", "checks/review_hold.csv", "clean")
+
+
+def retrained(n: Numbers) -> None:
+    """Decoders trained from the start without a band or region, seed 0 (pure_eeg/retrain.py); rules R1 and R2."""
+    from pure_eeg.retrain import CONDITIONS, losses, rules as outcomes
+    t, src = losses(read("retrain"), read("occlusion")), "retrain.csv, occlusion.csv"
+    w = t.pivot(index="subject", columns="condition", values="loss").loc[PEOPLE]
+    n.add("rt.full", t.r_full.groupby(t.subject).first().mean(), 2, "correlation of the full decoder, seed 0", "occlusion.csv", "r", "A")
+    pick = np.random.default_rng(0).integers(0, 12, (10_000, 12))
+    for c in CONDITIONS:
+        k, d = c.replace(" ", "_"), t[t.condition == c]
+        n.add(f"rt.{k}", w[c].mean(), 2, f"r lost when trained without {c}", src, "loss", "A"), n.add(f"rt.{k}.old", d.loss_not_retrained.mean(), 2, f"r lost without {c}, not retrained, seed 0", "occlusion.csv", "drop", "A")
+        low, high = np.percentile(w[c].to_numpy()[pick].mean(1), [2.5, 97.5])
+        n.add(f"rt.{k}.low", low, 2, f"the same, interval, {c}", src), n.add(f"rt.{k}.high", high, 2, f"the same, interval, {c}", src)
+        n.pair(f"rt.{k}", w[c], w[c] * 0, f"trained without {c}: loss above 0", src)
+    n.add("rt.beta.kept", 100 * (t[t.condition == "beta"].r / t[t.condition == "beta"].r_full).mean(), 0, "share of r kept without beta (%)", src, "", "mean of the participants")
+    n.add("rt.beta.largest", (w[["beta", "alpha", "low gamma"]].idxmax(axis=1) == "beta").sum(), 0, "participants with the largest band loss for beta", src, "loss", "count")
+    o = outcomes(t)
+    for i, k in zip(o.index, ("beta_alpha", "beta_low_gamma", "sensorimotor_edge")):
+        n.add(f"rt.{k}.p", o.p_rule[i], 3, f"{o.comparison[i]}: p", src, "loss", "Wilcoxon, Holm in R1"), n.add(f"rt.{k}.n", o.higher[i], 0, f"{o.comparison[i]}: participants", src, "loss", "count"), n.add(f"rt.{k}.outcome", o.outcome[i], 0, f"{o.comparison[i]}: outcome", src)
 
 
 def rules(n: Numbers) -> None:
@@ -270,7 +396,7 @@ def rules(n: Numbers) -> None:
     n.add("rule.C3.test_lifts.rho", np.mean(rho), 3, "C3 repeated with the beta drop of the test lifts (robustness)", "figures/fs_maps.csv, checks/beta_drop.csv"), n.add("rule.C3.test_lifts.p", sign_flip_p(rho), 4, "the same: p", "figures/fs_maps.csv, checks/beta_drop.csv", "", "sign flips over 12")
 
 
-PARTS = (settings, prediction, timing, maps, removal, published, small, rules)
+PARTS = (settings, prediction, timing, whole_lift, coverage, maps, hold, published_split, baseline, removal, published, small, review, retrained, rules)
 
 
 def build() -> pd.DataFrame:
