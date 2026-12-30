@@ -1,0 +1,18 @@
+% Written by paper/eeg_decoder/scripts/tables.py. Do not edit.
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Envelope of} & \textbf{AD} & \textbf{BR} & \textbf{FD} & \textbf{ED} & \textbf{FDI} \\
+\midrule
+Output for AD & \textbf{\val{transfer.AD.AD}} & \val{transfer.AD.BR} & \val{transfer.AD.FD} & \val{transfer.AD.ED} & \val{transfer.AD.FDI} \\
+Output for BR & \val{transfer.BR.AD} & \textbf{\val{transfer.BR.BR}} & \val{transfer.BR.FD} & \val{transfer.BR.ED} & \val{transfer.BR.FDI} \\
+Output for FD & \val{transfer.FD.AD} & \val{transfer.FD.BR} & \textbf{\val{transfer.FD.FD}} & \val{transfer.FD.ED} & \val{transfer.FD.FDI} \\
+Output for ED & \val{transfer.ED.AD} & \val{transfer.ED.BR} & \val{transfer.ED.FD} & \textbf{\val{transfer.ED.ED}} & \val{transfer.ED.FDI} \\
+Output for FDI & \val{transfer.FDI.AD} & \val{transfer.FDI.BR} & \val{transfer.FDI.FD} & \val{transfer.FDI.ED} & \textbf{\val{transfer.FDI.FDI}} \\
+\midrule
+Recorded AD & 1.00 & 0.74 & 0.55 & 0.82 & 0.57 \\
+Recorded BR & 0.74 & 1.00 & 0.56 & 0.80 & 0.61 \\
+Recorded FD & 0.55 & 0.56 & 1.00 & 0.60 & 0.49 \\
+Recorded ED & 0.82 & 0.80 & 0.60 & 1.00 & 0.63 \\
+Recorded FDI & 0.57 & 0.61 & 0.49 & 0.63 & 1.00 \\
+\bottomrule
+\end{tabular}

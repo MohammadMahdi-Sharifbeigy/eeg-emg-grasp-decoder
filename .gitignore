@@ -1,0 +1,60 @@
+# Data — too large, not tracked
+/data/
+/docs
+# Literature & review
+data/review/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Environments
+.venv/
+venv/
+env/
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoint
+
+# Large files (safety net)
+*.mat
+*.zip
+*.avi
+*.mp4
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.suo
+*.user
+
+# Model checkpoints (put in data/ anyway)
+results/
+outputs/
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+
+# Logs
+*.log
+runs/
+wandb/
+
+#Claude
+.claude/
+# EEG control experiments: run outputs (the report keeps copies of the figures)
+/eeg_controls/results/

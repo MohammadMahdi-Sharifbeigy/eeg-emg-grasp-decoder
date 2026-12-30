@@ -1,0 +1,19 @@
+% Written by paper/eeg_decoder/scripts/tables.py. Do not edit.
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.13\textwidth}@{}}
+\toprule
+\textbf{Rule} & \textbf{Question} & \textbf{Threshold} & \textbf{Value} & \textbf{Outcome} \\
+\midrule
+C1 & Does removing marked input change the output? & top 5\% above random in at least 10 of 12 & \val{rule.C1.value} of 12 & \val{rule.C1} \\
+C2 & Does the map repeat? & split-half at least 0.6; seeds above the null in at least 9 of 12 & \val{rule.C2.value}; \val{rule.C2.n} of 12 & \val{rule.C2} \\
+C3 & Does it follow the beta drop? & $p<0.05$, positive, top three electrodes sensorimotor & mean Spearman \val{rule.C3.rho}, $p=\val{rule.C3.value}$; beta drop of all \val{n.lifts.all} lifts, as fixed & \val{rule.C3} \\
+C4 & Do edge electrodes get no more than an even share? & share of 13 edge electrodes at most 0.406 (13 of 32) & \val{rule.C4.value} & \val{rule.C4} \\
+C5 & Does each muscle have its own map? & maps differ more between muscles than between seeds, $p<0.05$ & difference \val{rule.C5.difference} & \textbf{\val{rule.C5}} \\
+\midrule
+O1 & Is beta the band that matters most? & beta above each other band, $p<0.05$ (Holm) & theta $p=\val{beta_above.theta.p}$, alpha $p=\val{beta_above.alpha.p}$, low gamma $p=\val{beta_above.low_gamma.p}$ & \textbf{\val{rule.O1}} \\
+O2 & Do sensorimotor electrodes matter? & above random sets of 11 in at least 10 of 12, $p<0.05$ & \val{drop.sensorimotor:3} against \val{drop.sensorimotor.random:3}; \val{drop.sensorimotor.n} of 12, $p=\val{drop.sensorimotor.p}$ & \val{rule.O2} \\
+O3 & Do edge electrodes matter less? & below random sets of 13, $p<0.05$ & \val{drop.edge:3} against \val{drop.edge.random:3}; higher in \val{drop.edge.n} of 12, $p=\val{drop.edge.p:2}$ & \textbf{\val{rule.O3}} \\
+\midrule
+T1 & Active or at rest? & above LED timing, $p<0.05$ & \val{ba.decoder:3} against \val{ba.led:3}; \val{ba.led.n} of 12, $p=\val{ba.led.p}$ & \val{rule.T1}, against the reference as fixed ($-$\val{set.led.from} to +\val{set.led.to} s); LED timing over the whole lift is higher (\val{ba.led_whole:3}) \\
+T2 & Offsets lift by lift? & above the prediction moved in time and above 0, also with LED-off accounted for & $r=\val{offset.r}$ against \val{offset.r.null}, $p=\val{offset.r.p}$; \val{offset.r.given_led_off} against \val{offset.r.given_led_off.null}, $p=\val{offset.r.given_led_off.p}$ (above 0: $p=\val{offset.r.given_led_off.p0}$) & \val{rule.T2} \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,19 @@
+% Written by paper/eeg_decoder/scripts/tables.py. Do not edit.
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.7\textwidth}@{}}
+\toprule
+\textbf{Item} & \textbf{Value} \\
+\midrule
+Data & WAY-EEG-GAL, 12 participants, nine series each, \val{n.lifts.all} lifts per participant \\
+Task & Reach, grip, lift, hold and put back an object; an LED starts and ends each lift \\
+Test & Two whole series, \val{n.lifts.test} lifts per participant \\
+Validation, training & Series 9; the other six series \\
+\midrule
+EEG & 32 electrodes, 500 Hz, 0.5 to 40 Hz, 50 Hz notch, no re-referencing \\
+Cleaning & ICA for each series by itself, test series included, without labels; components that follow Fp1 removed (median \val{ica.removed} of \val{ica.components}, range \val{ica.removed.min} to \val{ica.removed.max}) \\
+Features & Log power at 4 to 8, 8 to 13, 13 to 30 and 30 to 40 Hz, smoothed at \val{set.smooth_hz} Hz, \val{set.rate} values per second \\
+Target & Envelope of five muscles: 30 to 300 Hz, Teager--Kaiser energy, square root, 8 Hz low-pass, \val{set.rate} values per second \\
+\midrule
+Decoder & \val{n.weights} weights; windows of \val{set.window_s} s; one decoder per participant \\
+Training & Three seeds per participant, \val{n.runs} decoders; median \val{train.minutes} min each \\
+\bottomrule
+\end{tabular}

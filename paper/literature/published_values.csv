@@ -1,0 +1,9 @@
+key,value,sd,muscles,participants,split,page,wording,source
+cc.cnnlstm.all,0.58,0.18,all five,all 12,theirs,13,"average CC across all muscles and participants",Amiri and Shalchyan 2025 (accepted manuscript)
+cc.cnnlstm.subset,0.76,0.10,two (not named),five (not named),theirs,3 (abstract),"two muscles in five participants",Amiri and Shalchyan 2025 (accepted manuscript)
+lit.sun.min,0.63,0.10,"five, mean","12, WAY-EEG-GAL",last series held out,Table II,"1D-CNN 0.6330, the lowest of five baseline networks; EMG summed over 500 ms","Sun et al. 2026, arXiv:2609.22128"
+lit.sun.max,0.72,0.08,"five, mean","12, WAY-EEG-GAL",last series held out,Table II,"Transformer 0.7152, the highest of five baseline networks; EMG summed over 500 ms","Sun et al. 2026, arXiv:2609.22128"
+lit.sun.wrist.min,0.19,0.09,"twelve channels, mean","10, their wrist data",random tenth of the trials,Table II,"LSTM 0.1905, the lowest of five baseline networks","Sun et al. 2026, arXiv:2609.22128"
+lit.sun.wrist.max,0.26,0.10,"twelve channels, mean","10, their wrist data",random tenth of the trials,Table II,"EEGNet 0.2592, the highest of five baseline networks","Sun et al. 2026, arXiv:2609.22128"
+lit.sun.muscles.gal,0.65,0.13,five,"12, WAY-EEG-GAL",-,Table I,"average inter-muscle correlation 0.6496","Sun et al. 2026, arXiv:2609.22128"
+lit.sun.muscles.wrist,0.47,0.07,twelve channels,"10, their wrist data",-,Table I,"average inter-muscle correlation 0.4662","Sun et al. 2026, arXiv:2609.22128"
