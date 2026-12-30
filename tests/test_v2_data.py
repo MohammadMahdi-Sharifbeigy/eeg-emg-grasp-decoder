@@ -72,5 +72,5 @@ def test_token_windows():
 
 
 def test_missing_cache_file_is_reported(tmp_path):
-    with pytest.raises(FileNotFoundError, match=r"P1_train_S\d+\.npz.*main_1stage"):
+    with pytest.raises(FileNotFoundError, match=r"P1_train_S\d+\.npz.*tools\.build_cache"):
         D.load_split(tmp_path, 1, "train")

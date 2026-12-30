@@ -26,8 +26,8 @@ def load_split(cache_dir, participant: int, split: str, data_dir=None) -> list[d
         p = cache_path(cache_dir, participant, split, sid)
         if not p.exists():
             raise FileNotFoundError(
-                f"missing cache file {p.name} in {Path(cache_dir)}: run the pre-processing cell of "
-                f"main_1stage.ipynb for participant {participant} once to build it")
+                f"missing cache file {p.name} in {Path(cache_dir)}: run python -m tools.build_cache "
+                f"{participant} once to build it")
         with np.load(p) as d:
             out.append({"series": int(sid), "eeg": d["eeg"].astype(np.float32),
                         "kin": d["kin"].astype(np.float32), "emg": d["emg"].astype(np.float32)})
