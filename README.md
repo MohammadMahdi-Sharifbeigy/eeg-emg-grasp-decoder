@@ -47,7 +47,16 @@ The result of the ICA step in a few series depends on the number of CPU threads;
 env\Scripts\python.exe -m pure_eeg.paper --step train
 ```
 
-**3. Run the comparison with Amiri and Shalchyan (2025)** (trains). Open [`pure_eeg.ipynb`](pure_eeg.ipynb), or run its steps from the command line as listed in [`pure_eeg/README.md`](pure_eeg/README.md). It scores our decoder under their published split and also writes the tables that the figures need from the strict split.
+**3. Run the comparison with Amiri and Shalchyan (2025)** (trains: 60 runs with our features, 60 with theirs and 12 for a gap test). The first command evaluates the decoders of step 2 on our split. The next two train and evaluate the decoder under their published split. The last one repeats one of their repeats with 5 s around the held-out parts left out of training.
+
+```powershell
+env\Scripts\python.exe -m pure_eeg.run --step strict_eval,strict_maps,strict_criteria
+env\Scripts\python.exe -m pure_eeg.run --step b_data,b_timing,train_b,b_eval
+env\Scripts\python.exe -m pure_eeg.run --step a_data,a_mlr,a_timing,train_a,a_eval,a_strict_linear
+env\Scripts\python.exe -m pure_eeg.run --step train_a,a_eval --repeats 0 --gap-s 5
+```
+
+Do not use `--step all`: it includes the `g0` steps, which need checkpoints of an earlier model that are not part of this repository. [`pure_eeg.ipynb`](pure_eeg.ipynb) shows the same steps with their output (skip its G0 cells), and [`pure_eeg/README.md`](pure_eeg/README.md) describes them.
 
 **4. Analyse the trained decoders.** The same steps are in [`main_eeg_decoder.ipynb`](main_eeg_decoder.ipynb). The notebook also trains missing runs unless `RUN_TRAINING = False` is set in its first code cell.
 
@@ -65,7 +74,7 @@ env\Scripts\python.exe -m pure_eeg.retrain
 **6. Make the numbers, tables and figures of the paper.**
 
 ```powershell
-foreach ($s in "export_traces", "export_layers", "led_full_lift", "small_analyses", "beta_drop", "ica_components") { env\Scripts\python.exe -m paper.eeg_decoder.scripts.$s }
+foreach ($s in "export_traces", "export_layers", "led_full_lift", "beta_drop", "small_analyses", "ica_components") { env\Scripts\python.exe -m paper.eeg_decoder.scripts.$s }
 foreach ($w in "data", "null", "hold") { env\Scripts\python.exe -m paper.eeg_decoder.scripts.review_checks $w }
 foreach ($s in "review_summary", "figure_data", "workflow_data", "beta_baseline", "numbers", "tables") { env\Scripts\python.exe -m paper.eeg_decoder.scripts.$s }
 Rscript paper/eeg_decoder/figures/run_all.R

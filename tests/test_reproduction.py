@@ -1,4 +1,4 @@
-"""Every input of the paper's pipeline is made by code that is in the repository."""
+"""Two inputs of the paper's pipeline that used to depend on code that has been removed."""
 import numpy as np
 import pandas as pd
 
