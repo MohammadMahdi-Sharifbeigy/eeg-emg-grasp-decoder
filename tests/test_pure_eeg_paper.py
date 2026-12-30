@@ -425,6 +425,8 @@ def test_notebook_states_every_rule_the_summary_checks():
 
 def test_criteria_use_three_seeds_for_all_participants(tmp_path, monkeypatch):
     from pure_eeg import criteria as C
+    if not (ROOT / C.ERD_CSV).exists():
+        pytest.skip("run eeg_controls.reference_maps first")
     rng = np.random.default_rng(0)
     base = {p: rng.random((5, 32)) + 0.1 for p in range(1, 13)}
     for seed in (0, 1, 2):

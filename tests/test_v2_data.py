@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 import torch
 
+from main.dataloader import DEFAULT_RAW_DIR
 from v2 import data as D
 from v2.config import CONFIG_V2
 from v2.electrodes import EEG_NAMES, electrode_prior
@@ -72,5 +73,7 @@ def test_token_windows():
 
 
 def test_missing_cache_file_is_reported(tmp_path):
+    if not (DEFAULT_RAW_DIR / "P1" / "P1_AllLifts.mat").exists():          # the split comes from this file
+        pytest.skip("raw data missing")
     with pytest.raises(FileNotFoundError, match=r"P1_train_S\d+\.npz.*tools\.build_cache"):
         D.load_split(tmp_path, 1, "train")
