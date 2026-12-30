@@ -19,6 +19,7 @@ from itertools import combinations
 from multiprocessing import Pool
 from pathlib import Path
 
+import mne
 import numpy as np
 import pandas as pd
 from scipy.signal import butter, sosfiltfilt
@@ -29,6 +30,7 @@ from pure_eeg import edges as E
 from pure_eeg.retrain import losses
 from pure_eeg.criteria import ARTIFACT, SENSORIMOTOR
 from pure_eeg.maps import load_maps
+from v2.electrodes import EEG_NAMES
 
 ROOT = Path(__file__).resolve().parents[3]
 RES = ROOT / "pure_eeg" / "results"
@@ -576,7 +578,13 @@ def check_panels(runs: Runs) -> dict:
 
 
 def positions() -> pd.DataFrame:
-    return pd.read_csv(HERE / "tidy" / "electrode_xy.csv")[["name", "x", "y"]]
+    """Electrode places on a flat head, nose up, from the standard 10-05 montage."""
+    mont = mne.channels.make_standard_montage("standard_1005").get_positions()["ch_pos"]
+    xyz = np.array([mont[n] for n in EEG_NAMES])
+    theta = np.arccos(xyz[:, 2] / np.linalg.norm(xyz, axis=1))
+    phi = np.arctan2(xyz[:, 1], xyz[:, 0])                         # nose along +y in MNE head coordinates
+    rad = theta / theta.max() * 0.92
+    return pd.DataFrame({"name": EEG_NAMES, "x": rad * np.cos(phi), "y": rad * np.sin(phi)})
 
 
 def main() -> None:

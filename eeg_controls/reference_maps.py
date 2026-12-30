@@ -1,7 +1,4 @@
-"""Experiment 4: reference maps from classical analyses, compared with the rollout maps of E.
-
-The rollout maps say which electrodes E reads. Two classical analyses say where scalp EEG is tied to
-the movement, without any model:
+"""Reference maps from classical analyses: where scalp EEG is tied to the movement, without any model.
 
   ERD   event-related (de)synchronisation: percent change of alpha (8-13 Hz) and beta (13-30 Hz) power
         in a window before the event, against a baseline before the hand starts to move:
@@ -16,16 +13,8 @@ the movement, without any model:
         epochs (Hann window), coherence = |mean S_xy|^2 / (mean S_xx * mean S_yy), mean over 15-30 Hz.
         The 95% significance level of one coherence value is 1 - 0.05^(1 / (L - 1)) for L epochs.
 
-Comparison, per participant: Spearman correlation over the 32 electrodes between the rollout share
-of E (outputs/interpretability_v2/P*/electrodes.csv, read only) and each reference map:
-  - rollout (and gradient-weighted rollout, mean over muscles) vs -ERD% (more desynchronisation = more
-    expected importance), for alpha and beta, at the same event;
-  - gradient-weighted rollout of muscle m vs CMC with muscle m (and the mean over muscles).
-Group: mean rho over participants with a sign-flip permutation p (does the correlation hold across
-participants?), and the correlation of the group-mean maps with an electrode-shuffle p.
-
-Output (default eeg_controls/results/reference/): reference_maps.csv (every map, long format),
-rollout_vs_reference.csv (per participant), group.csv, and two figures (group_erd.png, group_cmc.png).
+Output (default eeg_controls/results/reference/): reference_maps.csv, every map in long format. Rule C3 of the
+decoder compares its attention map with the beta ERD map (pure_eeg.criteria).
 
 Run from the repository root:
     env/Scripts/python.exe -m eeg_controls.reference_maps --participants all
@@ -36,7 +25,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy.signal import butter, decimate, hilbert, sosfiltfilt
-from scipy.stats import spearmanr
 
 from main.dataloader import emg_channel_names, load_hs
 from v2.data import load_split
@@ -51,9 +39,6 @@ WINDOWS = {"first_touch": ("first_touch", -1.0, 0.0), "lift_off": ("lift_off", -
 BASELINE = ("hand_start", -2.0, -1.0)
 CMC_BAND = (15.0, 30.0)
 EPOCH = 500                                                        # 1 s at 500 Hz
-IV2 = ROOT / "outputs" / "interpretability_v2"
-RNG = np.random.default_rng(0)
-N_PERM = 5000
 
 
 # ----------------------------------------------------------------------------------- ERD
@@ -148,71 +133,7 @@ def cmc_map(participant: int, series_list) -> tuple[np.ndarray, int]:
     return cmc(np.asarray(eeg_ep, np.float64), np.asarray(emg_ep, np.float64)), len(eeg_ep)
 
 
-# ----------------------------------------------------------------------------------- comparison
-def rollout_maps(participant: int) -> pd.DataFrame:
-    path = IV2 / f"P{participant}" / "electrodes.csv"
-    if not path.exists():
-        raise FileNotFoundError(f"{path} not found: run the interpretability cell of main_v2.ipynb first")
-    d = pd.read_csv(path)
-    return d[d["output"] == "E"]
-
-
-def _vec(df, col, key="electrode"):
-    return df.set_index(key).loc[EEG_NAMES, col].to_numpy(dtype=float)
-
-
-def compare(participant: int, ref: pd.DataFrame, names) -> list[dict]:
-    """Spearman over electrodes between rollout maps and reference maps of one participant."""
-    ro = rollout_maps(participant)
-    rows = []
-
-    def add(view, muscle, event, kind, a, b):
-        rho = spearmanr(a, b)[0]
-        rows.append({"subject": f"P{participant}", "view": view, "muscle": muscle, "event": event,
-                     "reference": kind, "rho": float(rho)})
-
-    for event in ("first_touch", "lift_off"):
-        r_roll = _vec(ro[(ro.event == event) & (ro.view == "rollout")].groupby("electrode", as_index=False)["mean"].mean(), "mean")
-        rel = ro[(ro.event == event) & (ro.view == "relevance")]
-        r_rel = _vec(rel.groupby("electrode", as_index=False)["mean"].mean(), "mean")
-        for band in BANDS:
-            for win in (event, "hold"):
-                e = ref[(ref.kind == "erd") & (ref.band == band) & (ref.window == win)]
-                if e.empty:
-                    continue
-                neg = -_vec(e, "value")
-                add("rollout", "mean", event, f"-ERD {band} {win}", r_roll, neg)
-                add("relevance", "mean", event, f"-ERD {band} {win}", r_rel, neg)
-        c = ref[ref.kind == "cmc"]
-        if not c.empty:
-            add("rollout", "mean", event, "CMC beta hold", r_roll, _vec(c.groupby("electrode", as_index=False)["value"].mean(), "value"))
-            add("relevance", "mean", event, "CMC beta hold", r_rel, _vec(c.groupby("electrode", as_index=False)["value"].mean(), "value"))
-            for m in names:
-                rm = rel[rel.muscle == m]
-                cm = c[c.muscle == m]
-                if not rm.empty and not cm.empty:
-                    add("relevance", m, event, "CMC beta hold", _vec(rm, "mean"), _vec(cm, "value"))
-    return rows
-
-
-def sign_flip_p(x: np.ndarray, n: int = N_PERM) -> float:
-    """Two-sided p of the mean of x against 0, by random sign flips."""
-    x = np.asarray(x, float)
-    x = x[np.isfinite(x)]
-    if len(x) < 2:
-        return float("nan")
-    obs = abs(x.mean())
-    null = np.abs((RNG.choice([-1.0, 1.0], size=(n, len(x))) * x).mean(1))
-    return float((1 + (null >= obs).sum()) / (n + 1))
-
-
-def shuffle_p(a: np.ndarray, b: np.ndarray, n: int = N_PERM) -> tuple[float, float]:
-    """Spearman rho of two maps and its two-sided p against electrode-label shuffles."""
-    rho = spearmanr(a, b)[0]
-    null = np.array([spearmanr(a, RNG.permutation(b))[0] for _ in range(n)])
-    return float(rho), float((1 + (np.abs(null) >= abs(rho)).sum()) / (n + 1))
-
-
+# ----------------------------------------------------------------------------------- run
 def run_participant(participant: int, splits=("train", "val", "test")) -> pd.DataFrame:
     series = []
     for s in splits:
@@ -229,82 +150,23 @@ def run_participant(participant: int, splits=("train", "val", "test")) -> pd.Dat
     return out
 
 
-def group_tables(ref: pd.DataFrame, cmp: pd.DataFrame) -> pd.DataFrame:
-    rows = []
-    for (view, muscle, event, kind), d in cmp.groupby(["view", "muscle", "event", "reference"]):
-        rows.append({"level": "participants", "view": view, "muscle": muscle, "event": event, "reference": kind,
-                     "mean_rho": d["rho"].mean(), "n_positive": int((d["rho"] > 0).sum()), "n": len(d),
-                     "p": sign_flip_p(d["rho"].to_numpy())})
-    return pd.DataFrame(rows)
-
-
-def group_map_rows(ref: pd.DataFrame, subjects) -> pd.DataFrame:
-    """Group-mean rollout maps against group-mean reference maps (electrode-shuffle p)."""
-    ro = pd.concat([rollout_maps(p).assign(subject=f"P{p}") for p in subjects])
-    rows = []
-    for event in ("first_touch", "lift_off"):
-        for view in ("rollout", "relevance"):
-            g = ro[(ro.event == event) & (ro.view == view)].groupby("electrode")["mean"].mean().loc[EEG_NAMES].to_numpy()
-            for (kind, band, win), d in ref.groupby(["kind", "band", "window"]):
-                if kind == "erd" and win not in (event, "hold"):
-                    continue
-                v = d.groupby("electrode")["value"].mean().loc[EEG_NAMES].to_numpy()
-                v = -v if kind == "erd" else v
-                rho, p = shuffle_p(g, v)
-                rows.append({"level": "group map", "view": view, "event": event,
-                             "reference": f"{'-ERD' if kind == 'erd' else 'CMC'} {band} {win}", "rho": rho, "p": p})
-    return pd.DataFrame(rows)
-
-
-def rollout_group(subjects, event: str = "lift_off", view: str = "rollout") -> np.ndarray:
-    """Group-mean rollout share of E per electrode (mean over muscles), in EEG_NAMES order."""
-    ro = pd.concat([rollout_maps(p) for p in subjects])
-    return ro[(ro.event == event) & (ro.view == view)].groupby("electrode")["mean"].mean().loc[EEG_NAMES].to_numpy()
-
-
-def figures(ref: pd.DataFrame, subjects, out: Path):
-    import matplotlib
-    matplotlib.use("Agg")
-    from v2.interp import plots as P
-
-    from . import plots as PP
-    with P.style():
-        PP.erd_maps(ref).savefig(out / "group_erd.png", dpi=150)
-        PP.cmc_maps(ref).savefig(out / "group_cmc.png", dpi=150)
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--participants", default="all")
     ap.add_argument("--splits", default="train,val,test", help="series used for the reference maps")
     ap.add_argument("--out", default=str(ROOT / "eeg_controls" / "results" / "reference"))
-    ap.add_argument("--no-figures", action="store_true")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    subjects = parse_subjects(a.participants)
-    refs, cmps = [], []
-    for p in subjects:
+    refs = []
+    for p in parse_subjects(a.participants):
         ref = run_participant(p, tuple(s.strip() for s in a.splits.split(",")))
         refs.append(ref)
-        cmp = pd.DataFrame(compare(p, ref, emg_channel_names(p, data_dir())))
-        cmps.append(cmp)
         b = ref[(ref.kind == "erd") & (ref.band == "beta") & (ref.window == "lift_off")].set_index("electrode")["value"]
-        top_erd = ", ".join(b.sort_values().index[:3])
         c = ref[ref.kind == "cmc"].groupby("electrode")["value"].mean().sort_values(ascending=False)
-        main_rho = cmp[(cmp.view == "relevance") & (cmp.muscle == "mean") & (cmp.event == "lift_off")]
-        print(f"P{p}: strongest beta ERD at {top_erd}; strongest CMC at {', '.join(c.index[:3])} "
-              f"({int(ref[ref.kind == 'cmc']['n'].iloc[0])} hold epochs); "
-              + "; ".join(f"{r.reference}: rho {r.rho:+.2f}" for r in main_rho.itertuples()), flush=True)
-    ref_all, cmp_all = pd.concat(refs, ignore_index=True), pd.concat(cmps, ignore_index=True)
-    ref_all.to_csv(out / "reference_maps.csv", index=False)
-    cmp_all.to_csv(out / "rollout_vs_reference.csv", index=False)
-    grp = pd.concat([group_tables(ref_all, cmp_all), group_map_rows(ref_all, subjects)], ignore_index=True)
-    grp.to_csv(out / "group.csv", index=False)
-    show = grp[(grp.muscle.isin(["mean", np.nan]) | grp.muscle.isna()) & (grp.event == "lift_off")]
-    print("\n" + show[["level", "view", "reference", "mean_rho", "n_positive", "n", "rho", "p"]].round(3).to_string(index=False))
-    if not a.no_figures:
-        figures(ref_all, subjects, out)
+        print(f"P{p}: strongest beta ERD at {', '.join(b.sort_values().index[:3])}; strongest CMC at "
+              f"{', '.join(c.index[:3])} ({int(ref[ref.kind == 'cmc']['n'].iloc[0])} hold epochs)", flush=True)
+    pd.concat(refs, ignore_index=True).to_csv(out / "reference_maps.csv", index=False)
     print("saved", out)
 
 
